@@ -152,4 +152,13 @@ final class Instalador
     {
         return is_file($pastaDados . '/' . self::TRAVA);
     }
+
+    // Texto seguro para o log. Mensagens do PDO podem trazer usuário e host do banco: só entram a classe e o SQLSTATE.
+    public static function diagnostico(Throwable $e): string
+    {
+        if ($e instanceof PDOException) {
+            return get_class($e) . ' SQLSTATE=' . (string) $e->getCode();
+        }
+        return get_class($e);
+    }
 }

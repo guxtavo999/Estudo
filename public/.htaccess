@@ -7,6 +7,7 @@ RewriteEngine On
 
 # HTTPS: redireciona http:// para https://
 RewriteCond %{HTTPS} off
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
 # O arquivo de configuração de caminho nunca é servido pelo navegador.

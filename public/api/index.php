@@ -171,12 +171,18 @@ try {
         if (Instalador::travado($pastaDados)) {
             throw new HttpErro('O app já está instalado.', 'ja_instalado', 403);
         }
-        $resultado = Instalador::instalar(
-            $c['db']->pdo(),
-            file_get_contents($pastaApp . '/schema.sql'),
-            $pastaDados,
-            true,
-        );
+        try {
+            $resultado = Instalador::instalar(
+                $c['db']->pdo(),
+                file_get_contents($pastaApp . '/schema.sql'),
+                $pastaDados,
+                true,
+            );
+        } catch (PDOException $e) {
+            // Sem usuário/host do banco na resposta: só o log do servidor recebe o detalhe.
+            error_log('Instalação pela web falhou: ' . Instalador::diagnostico($e));
+            throw new HttpErro('Não foi possível instalar o banco. Confira os dados do banco em config.php e tente de novo.', 'instalacao_falhou', 500);
+        }
         if ($resultado['resultado'] === Instalador::JA_INSTALADO) {
             Instalador::travar($pastaDados);
             throw new HttpErro('O app já está instalado.', 'ja_instalado', 403);

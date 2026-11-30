@@ -49,6 +49,8 @@ try {
         Instalador::travar($pastaDados);
     }
 } catch (Throwable $e) {
-    fwrite(STDERR, 'Falha na instalação: ' . $e->getMessage() . "\n");
+    // Mensagens do PDO trazem usuário e host do banco: não são impressas. Só classe e SQLSTATE vão ao log.
+    error_log('Instalação falhou: ' . Instalador::diagnostico($e));
+    fwrite(STDERR, "Falha na instalação. Confira o banco em app/config.php e rode de novo. Detalhes gravados no log de erros do servidor.\n");
     exit(1);
 }

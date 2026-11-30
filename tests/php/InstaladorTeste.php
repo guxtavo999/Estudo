@@ -108,3 +108,10 @@ teste('travado detecta o lock de instalacao', function () {
 teste('garantirUtf8mb4 nao faz nada fora do MySQL', function () {
     igual(0, Instalador::garantirUtf8mb4(sqliteMemoriaInstalador()));
 });
+
+teste('diagnostico nao vaza a mensagem do PDO (usuario e host do banco)', function () {
+    $e = new PDOException("SQLSTATE[HY000] [1045] Access denied for user 'usuario_secreto'@'host-secreto'", 1045);
+    $d = Instalador::diagnostico($e);
+    verdadeiro(!str_contains($d, 'usuario_secreto') && !str_contains($d, 'host-secreto'), 'vazou: ' . $d);
+    verdadeiro(str_contains($d, 'PDOException'), 'sem classe');
+});

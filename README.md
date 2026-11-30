@@ -93,7 +93,7 @@ O `config.php` contém senhas. Ele fica só no servidor.
 
 Escolha uma das duas formas:
 
-- **Pelo navegador (mais simples):** abra `https://SEU-ENDERECO/api/instalar` (troque `SEU-ENDERECO` pelo seu domínio). Se aparecer `"instalado":true`, pronto.
+- **Pelo navegador (mais simples):** abra o endereço do app seguido de `/api/instalar`. Se o app está na raiz do domínio, é `https://SEU-DOMINIO/api/instalar`. Se ele está numa subpasta (como `public_html/estudos`), é `https://SEU-DOMINIO/estudos/api/instalar`. Se aparecer `"instalado":true`, pronto.
 - **Pelo terminal da Hostinger (se tiver a opção):** `php /home/u123456789/app-estudos/app/instalar.php`.
 
 A instalação pelo navegador só funciona **uma vez**. Depois disso ela se trava e volta a dar erro de "já instalado". Isso é proposital. Rodar de novo não apaga nada.
