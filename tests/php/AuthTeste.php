@@ -95,3 +95,78 @@ teste('sair invalida apenas o token informado', function () {
     verdadeiro(!$auth->validar($t1), 't1 deve ser invalido');
     verdadeiro($auth->validar($t2), 't2 deve continuar valido');
 });
+
+// Relógio fixo para testar a janela de 15 min sem depender do tempo real.
+function authNoRelogio(Db $db, int $agora): Auth
+{
+    return new Auth($db, fn() => $agora);
+}
+
+function semearTentativas(Db $db, string $ip, int $em, int $quantidade): void
+{
+    $st = $db->pdo()->prepare('INSERT INTO tentativas_login (ip, em) VALUES (?, ?)');
+    for ($i = 0; $i < $quantidade; $i++) {
+        $st->execute([$ip, $em]);
+    }
+}
+
+function contarTentativas(Db $db, string $ip): int
+{
+    $st = $db->pdo()->prepare('SELECT COUNT(*) FROM tentativas_login WHERE ip = ?');
+    $st->execute([$ip]);
+    return (int) $st->fetchColumn();
+}
+
+teste('5 tentativas em voo (registradas, nao resolvidas) bloqueiam a senha certa', function () {
+    $db = testDb();
+    $agora = 1700000000000;
+    $auth = authNoRelogio($db, $agora);
+    $auth->definirSenha('senha-boa-1');
+    semearTentativas($db, '10.0.0.5', $agora, 5);
+    try {
+        $auth->entrar('senha-boa-1', '10.0.0.5');
+        throw new FalhaDeTeste('a senha certa deveria ser bloqueada');
+    } catch (AuthErro $e) {
+        igual('limite_tentativas', $e->codigo);
+    }
+});
+
+teste('4 falhas previas: a 5a tentativa (certa) entra e remove a propria linha', function () {
+    $db = testDb();
+    $agora = 1700000000000;
+    $auth = authNoRelogio($db, $agora);
+    $auth->definirSenha('senha-boa-1');
+    semearTentativas($db, '10.0.0.6', $agora - 1000, 4);
+    $token = $auth->entrar('senha-boa-1', '10.0.0.6');
+    verdadeiro($auth->validar($token), 'deve entrar');
+    igual(4, contarTentativas($db, '10.0.0.6'), 'so a linha da tentativa bem-sucedida sai');
+});
+
+teste('falhas com mais de 15 min nao contam mais', function () {
+    $db = testDb();
+    $agora = 1700000000000;
+    $auth = authNoRelogio($db, $agora);
+    $auth->definirSenha('senha-boa-1');
+    semearTentativas($db, '10.0.0.7', $agora - Auth::JANELA_TENTATIVAS_MS - 1, 5);
+    $token = $auth->entrar('senha-boa-1', '10.0.0.7');
+    verdadeiro($auth->validar($token), 'falhas antigas nao devem bloquear');
+});
+
+teste('borda da janela: falha em agora - janela nao conta', function () {
+    $db = testDb();
+    $agora = 1700000000000;
+    $auth = authNoRelogio($db, $agora);
+    $auth->definirSenha('senha-boa-1');
+    semearTentativas($db, '10.0.0.8', $agora - Auth::JANELA_TENTATIVAS_MS, 5);
+    $token = $auth->entrar('senha-boa-1', '10.0.0.8');
+    verdadeiro($auth->validar($token), 'exatamente na borda nao conta');
+});
+
+teste('borda da janela: falha em agora - janela + 1 ms ainda conta', function () {
+    $db = testDb();
+    $agora = 1700000000000;
+    $auth = authNoRelogio($db, $agora);
+    $auth->definirSenha('senha-boa-1');
+    semearTentativas($db, '10.0.0.9', $agora - Auth::JANELA_TENTATIVAS_MS + 1, 5);
+    lanca(AuthErro::class, fn() => $auth->entrar('senha-boa-1', '10.0.0.9'));
+});
