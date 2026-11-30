@@ -80,7 +80,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 ---
 ## Fase 1 — Base: servidor, dados e sincronização
 
-### Tarefa 0: Repositório e ambiente de desenvolvimento
+### Task 0: Repositório e ambiente de desenvolvimento
 
 **Arquivos:**
 - Criar: `.gitignore`, `package.json`, `tools/serve.php`, `tools/testar.ps1`, `tests/php/rodar.php`, `app/bootstrap.php`, `app/config.example.php`, `README.md` (seção Desenvolvimento)
@@ -96,7 +96,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 - [ ] **Passo 4:** `tools/serve.php`: roteador para `php -S localhost:8080 -t public tools/serve.php` (manda `/api/*` para `public/api/index.php`, resto estático). `tools/testar.ps1` roda `node --test tests/js/` e `php tests/php/rodar.php`.
 - [ ] **Passo 5:** Commit `chore: estrutura inicial, executor de testes e servidor local`.
 
-### Tarefa 1: Esquema do banco e camada `Db`
+### Task 1: Esquema do banco e camada `Db`
 
 **Arquivos:** Criar `app/schema.sql`, `app/Db.php`. Teste: `tests/php/DbTeste.php`
 
@@ -119,7 +119,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 - [ ] **Passo 4:** Rodar → passa.
 - [ ] **Passo 5:** Commit `feat(api): esquema do banco e camada Db`.
 
-### Tarefa 2: Login e sessões
+### Task 2: Login e sessões
 
 **Arquivos:** Criar `app/Auth.php`, `public/api/index.php` (roteador inicial). Teste: `tests/php/AuthTeste.php`
 
@@ -136,7 +136,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 - [ ] **Passo 4:** Rodar → passa. Manual: `curl localhost:8080/api/estado` → `{"ok":true,"temSenha":false,"logado":false}`.
 - [ ] **Passo 5:** Commit `feat(api): senha única, sessões e limite de tentativas`.
 
-### Tarefa 3: API de sincronização
+### Task 3: API de sincronização
 
 **Arquivos:** Criar `app/Sync.php`; Modificar `public/api/index.php`. Teste: `tests/php/SyncTeste.php`
 
@@ -154,7 +154,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 - [ ] **Passo 4:** Rodar → passa.
 - [ ] **Passo 5:** Commit `feat(api): sincronização por rev com cópia em conflito de notas`.
 
-### Tarefa 4: Upload e entrega de prints
+### Task 4: Upload e entrega de prints
 
 **Arquivos:** Criar `app/Prints.php`; Modificar `public/api/index.php`. Teste: `tests/php/PrintsTeste.php` + `tests/php/fixtures/mini.jpg` e `falso.jpg` (texto com extensão .jpg)
 
@@ -168,7 +168,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 - [ ] **Passo 2:** Rodar → falha. **Passo 3:** Implementar. **Passo 4:** Rodar → passa.
 - [ ] **Passo 5:** Commit `feat(api): upload validado e entrega protegida de prints`.
 
-### Tarefa 5: Lógica pura do cliente
+### Task 5: Lógica pura do cliente
 
 **Arquivos:** Criar `public/js/logica/{uuid,marcacao,busca,agenda,sequencia,bau-detectar}.js`. Testes: `tests/js/{marcacao,busca,agenda,sequencia,bau-detectar}.test.js`
 
@@ -198,7 +198,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 - [ ] **Passo 4:** `npm test` → passa.
 - [ ] **Passo 5:** Commit `feat(cliente): marcação segura, busca sem acento, agendamento e sequência`.
 
-### Tarefa 6: Camada de dados do cliente (IndexedDB + fila + sync)
+### Task 6: Camada de dados do cliente (IndexedDB + fila + sync)
 
 **Arquivos:** Criar `public/js/dados/{api,db,sync}.js`. Teste: `tests/js/sync.test.js`
 
@@ -227,7 +227,7 @@ Formato de resposta da API (todas as rotas): sucesso `{"ok":true, ...}`; erro `{
 
 Para toda tarefa de tela: usar a skill **frontend-design** e a **senior-frontend**; reaproveitar o CSS do protótipo (mover tokens e componentes de `mockups/estilo.css` para `public/css/`); cada tela é `js/telas/<nome>.js` exportando `{ id, montar(el: HTMLElement, params): (() => void) | void }`; estados vazios com convite à ação (ex.: "Nenhum assunto ainda. Crie o primeiro para guardar notas e prints."); conferir no navegador em 1440px e 390px antes de concluir.
 
-### Tarefa 7: Estrutura do app, login e Início
+### Task 7: Estrutura do app, login e Início
 
 **Arquivos:** Criar `public/index.html`, `public/css/base.css`, `public/css/telas.css`, `public/js/app.js`, `public/js/telas/login.js`, `public/js/telas/inicio.js`, `public/js/ui/aviso.js`, `public/manifest.webmanifest`, `public/sw.js`, `public/icons/*` (gerar com script como `app-pessoal/tools/make-icons.mjs`). Teste: `tests/js/assets.test.js`
 
@@ -245,7 +245,7 @@ Para toda tarefa de tela: usar a skill **frontend-design** e a **senior-frontend
 - [ ] **Passo 5:** Verificação no navegador (`php -S`): criar senha → Início vazio com convites; recarregar continua logado; Ctrl+K dispara o evento; layout 390px com barra inferior.
 - [ ] **Passo 6:** Commit `feat: estrutura do app, login e tela inicial`.
 
-### Tarefa 8: Matérias, assuntos, notas e prints
+### Task 8: Matérias, assuntos, notas e prints
 
 **Arquivos:** Criar `public/js/telas/materia.js`, `public/js/telas/assunto.js`, `public/js/ui/pilha.js`, `public/js/ui/visualizador.js`, `public/js/logica/imagem.js`. Teste: `tests/js/imagem.test.js`
 
@@ -261,7 +261,7 @@ Para toda tarefa de tela: usar a skill **frontend-design** e a **senior-frontend
 - [ ] **Passo 5:** Navegador: criar assunto, 3 notas, colar 2 prints com Ctrl+V, abrir a pilha em leque e o visualizador; offline (DevTools) criar nota e print → voltar online → aparecem no servidor (`GET api/sync?desde=0`).
 - [ ] **Passo 6:** Commit `feat: matérias, assuntos, notas e pilha de prints`.
 
-### Tarefa 9: Baú
+### Task 9: Baú
 
 **Arquivos:** Criar `app/Links.php`, `public/js/telas/bau.js`; Modificar `public/api/index.php`. Teste: `tests/php/LinksTeste.php`
 
@@ -278,7 +278,7 @@ Para toda tarefa de tela: usar a skill **frontend-design** e a **senior-frontend
 
 ## Fase 3 — Encontrar e revisar (IA)
 
-### Tarefa 10: Cliente de IA e transcrição das prints
+### Task 10: Cliente de IA e transcrição das prints
 
 **Arquivos:** Criar `app/Ia/Cliente.php`, `app/Ia/Groq.php`, `app/Ia/Gemini.php`, `app/Ia/Roteador.php`, `app/Ia/Transcricao.php`, `app/cron.php`. Teste: `tests/php/TranscricaoTeste.php`
 
@@ -296,7 +296,7 @@ Para toda tarefa de tela: usar a skill **frontend-design** e a **senior-frontend
 - [ ] **Passo 5: Verificação real** (precisa de chave Groq em `app/config.php`; se ainda não existir, pedir ao usuário para criar e **colar ele mesmo** no arquivo): enviar uma print de código e uma de conversa → `texto_extraido` correto em até 1 min. Anotar no README os limites reais vistos no painel da Groq.
 - [ ] **Passo 6:** Commit `feat(ia): transcrição de prints com fila e limite`.
 
-### Tarefa 11: Busca
+### Task 11: Busca
 
 **Arquivos:** Criar `public/js/telas/busca.js`; Modificar `public/css/telas.css`
 
@@ -309,7 +309,7 @@ Para toda tarefa de tela: usar a skill **frontend-design** e a **senior-frontend
 - [ ] **Passo 2:** Navegador: com os dados das tarefas anteriores, buscar "objecao" acha "Objeção…" e texto de print; teclado funciona; celular abre pelo botão central.
 - [ ] **Passo 3:** Commit `feat: busca única com texto das prints`.
 
-### Tarefa 12: Gerar revisão com IA e tela de revisão
+### Task 12: Gerar revisão com IA e tela de revisão
 
 **Arquivos:** Criar `app/Ia/Revisao.php`, `public/js/telas/revisao.js`, `public/js/ui/efeitos.js`; Modificar `public/api/index.php`, `public/js/telas/materia.js`, `public/js/telas/assunto.js`. Teste: `tests/php/RevisaoTeste.php`
 
@@ -332,7 +332,7 @@ Para toda tarefa de tela: usar a skill **frontend-design** e a **senior-frontend
 
 ## Fase 4 — Publicação
 
-### Tarefa 13: Instalação na Hostinger e guia
+### Task 13: Instalação na Hostinger e guia
 
 **Arquivos:** Criar `app/instalar.php`, `app/config.example.php` (completo), `README.md` (completo), `tools/empacotar.ps1`
 
