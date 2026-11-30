@@ -14,7 +14,7 @@ if ($caminho === '/api' || str_starts_with($caminho, '/api/')) {
     }
     http_response_code(404);
     header('Content-Type: application/json; charset=utf-8');
-    echo '{"erro":{"codigo":"NAO_ENCONTRADO","mensagem":"API nao implantada"}}';
+    echo '{"ok":false,"erro":"API nao implantada","codigo":"NAO_ENCONTRADO"}';
     return true;
 }
 

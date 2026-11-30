@@ -24,7 +24,7 @@ teste('responder envia o JSON e encerra', function () {
 
 teste('erro envia envelope padrao', function () {
     $saida = executarBootstrap("erro('Nao encontrado', 'NAO_ENCONTRADO', 404); echo 'NAO';");
-    igual('{"erro":{"codigo":"NAO_ENCONTRADO","mensagem":"Nao encontrado"}}', $saida);
+    igual('{"ok":false,"erro":"Nao encontrado","codigo":"NAO_ENCONTRADO"}', $saida);
 });
 
 teste('carrega config do arquivo indicado em ESTUDOS_CONFIG', function () {

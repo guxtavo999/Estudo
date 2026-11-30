@@ -11,7 +11,7 @@ function responder(array $dados, int $status = 200): never
 
 function erro(string $mensagem, string $codigo, int $status): never
 {
-    responder(['erro' => ['codigo' => $codigo, 'mensagem' => $mensagem]], $status);
+    responder(['ok' => false, 'erro' => $mensagem, 'codigo' => $codigo], $status);
 }
 
 // config.php é opcional nesta fase (testes rodam sem ele). Caminho sobrescrevível por ESTUDOS_CONFIG.
