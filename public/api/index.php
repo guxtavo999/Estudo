@@ -3,17 +3,22 @@
 // a lógica de login/token fica em app/Auth.php. Aqui só fica a cola HTTP.
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../app/bootstrap.php';
-require_once __DIR__ . '/../../app/Db.php';
-require_once __DIR__ . '/../../app/Auth.php';
-require_once __DIR__ . '/../../app/Roteador.php';
-require_once __DIR__ . '/../../app/Sync.php';
-require_once __DIR__ . '/../../app/Prints.php';
-require_once __DIR__ . '/../../app/Links.php';
-require_once __DIR__ . '/../../app/ConfiguracaoBanco.php';
-require_once __DIR__ . '/../../app/Ids.php';
-require_once __DIR__ . '/../../app/Ia/Fabrica.php';
-require_once __DIR__ . '/../../app/Ia/Revisao.php';
+// Pasta app/: ao lado de public/ por padrão. Se ficar em outro lugar (ex.: fora de public_html),
+// public/api/caminho.php devolve o caminho absoluto (ver README).
+$pastaApp = is_file(__DIR__ . '/caminho.php') ? (string) require __DIR__ . '/caminho.php' : dirname(__DIR__, 2) . '/app';
+
+require_once $pastaApp . '/bootstrap.php';
+require_once $pastaApp . '/Db.php';
+require_once $pastaApp . '/Auth.php';
+require_once $pastaApp . '/Roteador.php';
+require_once $pastaApp . '/Sync.php';
+require_once $pastaApp . '/Prints.php';
+require_once $pastaApp . '/Links.php';
+require_once $pastaApp . '/ConfiguracaoBanco.php';
+require_once $pastaApp . '/Ids.php';
+require_once $pastaApp . '/Ia/Fabrica.php';
+require_once $pastaApp . '/Ia/Revisao.php';
+require_once $pastaApp . '/Instalador.php';
 
 const COOKIE_SESSAO = 'estudos_sessao';
 const VALIDADE_COOKIE_S = 365 * 24 * 60 * 60;
@@ -125,7 +130,7 @@ try {
         return (new Links())->metadados(trim($url));
     }, true);
 
-    $pastaPrints = $config['PASTA_PRINTS'] ?? __DIR__ . '/../../app/dados/prints';
+    $pastaPrints = $config['PASTA_PRINTS'] ?? $pastaApp . '/dados/prints';
     $r->rota('POST', 'prints', function (array $c) use ($pastaPrints) {
         Prints::conferirEnvio($c['arquivos'], $c['post'], $c['tamanho_corpo'], $c['tipo_conteudo']);
         $ordem = $c['post']['ordem'] ?? '0';
@@ -158,6 +163,26 @@ try {
     $r->rota('POST', 'revisao/gerar', function (array $c) use ($config) {
         return \Ia\Revisao::pelaRota($config, $c['db'], $c['corpo']['assunto_id'] ?? null);
     }, true);
+
+    // Instalação pela web: só na 1ª visita, enquanto não houver a trava app/dados/instalado.lock
+    // e a tabela usuario ainda não existir. Depois disso responde 403 e não faz nada.
+    $pastaDados = $pastaApp . '/dados';
+    $r->rota('GET', 'instalar', function (array $c) use ($pastaDados, $pastaApp) {
+        if (Instalador::travado($pastaDados)) {
+            throw new HttpErro('O app já está instalado.', 'ja_instalado', 403);
+        }
+        $resultado = Instalador::instalar(
+            $c['db']->pdo(),
+            file_get_contents($pastaApp . '/schema.sql'),
+            $pastaDados,
+            true,
+        );
+        if ($resultado['resultado'] === Instalador::JA_INSTALADO) {
+            Instalador::travar($pastaDados);
+            throw new HttpErro('O app já está instalado.', 'ja_instalado', 403);
+        }
+        return ['instalado' => true];
+    }, false);
 
     $achado = $r->resolver($metodo, $caminho['rota']);
     if ($achado === null) {

@@ -1,0 +1,3 @@
+# A pasta app/ deve ficar FORA de public_html. Esta regra é uma segunda barreira caso ela acabe dentro do site.
+Options -Indexes
+Require all denied

@@ -1,0 +1,31 @@
+# Pasta pública do app (conteúdo de public/ enviado para o subdomínio na Hostinger).
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# HTTPS: redireciona http:// para https://
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# O arquivo de configuração de caminho nunca é servido pelo navegador.
+RewriteRule ^api/caminho\.php$ - [F,L]
+
+# Rotas da API (./api/<rota>) vão para o front controller. Arquivos e pastas reais continuam estáticos.
+# A URL original fica em REQUEST_URI, então o index.php lê o caminho sem mudanças.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^api/ api/index.php [L,QSA]
+</IfModule>
+
+<IfModule mod_headers.c>
+# Essas três versões mudam ao publicar: sem cache, o navegador não fica com uma versão antiga.
+<FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
+</IfModule>
+
+<IfModule mod_mime.c>
+AddType application/manifest+json .webmanifest
+</IfModule>

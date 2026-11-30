@@ -32,6 +32,6 @@ final class Fabrica
         if (empty($config['GEMINI_KEY'])) {
             return null;
         }
-        return new Gemini($config['GEMINI_KEY'], $config['GEMINI_MODELO'] ?? 'gemini-2.5-flash');
+        return new Gemini($config['GEMINI_KEY'], $config['GEMINI_MODELO'] ?: 'gemini-2.5-flash');
     }
 }

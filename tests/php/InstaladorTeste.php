@@ -1,0 +1,110 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../app/Db.php';
+require_once __DIR__ . '/../../app/Instalador.php';
+
+function sqliteMemoriaInstalador(): PDO
+{
+    return new PDO('sqlite::memory:', null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+}
+
+function pastaTemporariaInstalador(): string
+{
+    $pasta = sys_get_temp_dir() . '/estudos-instalador-' . bin2hex(random_bytes(6));
+    mkdir($pasta, 0775, true);
+    return $pasta;
+}
+
+function apagarPastaInstalador(string $pasta): void
+{
+    foreach (glob($pasta . '/*') ?: [] as $arquivo) {
+        unlink($arquivo);
+    }
+    rmdir($pasta);
+}
+
+// Banco criado antes da Tarefa 10: sem uso_ia.esgotado, sem uso_ia_minuto, tentativas_login sem id.
+function bancoAntigoInstalador(): PDO
+{
+    $pdo = sqliteMemoriaInstalador();
+    $pdo->exec('CREATE TABLE usuario (id INT PRIMARY KEY, senha_hash VARCHAR(255) NOT NULL, criado_em BIGINT)');
+    $pdo->exec('CREATE TABLE uso_ia (dia VARCHAR(10) PRIMARY KEY, pedidos INT NOT NULL DEFAULT 0)');
+    $pdo->exec('CREATE TABLE tentativas_login (ip VARCHAR(45) NOT NULL, em BIGINT NOT NULL)');
+    return $pdo;
+}
+
+teste('banco novo criado pelo schema nao tem migracoes pendentes', function () {
+    $pdo = sqliteMemoriaInstalador();
+    Db::aplicarSchema($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'));
+    igual([], Instalador::migracoesPendentes($pdo));
+});
+
+teste('banco antigo tem as tres migracoes pendentes', function () {
+    $pendentes = Instalador::migracoesPendentes(bancoAntigoInstalador());
+    igual(['uso_ia.esgotado', 'uso_ia_minuto', 'tentativas_login.id'], array_column($pendentes, 0));
+});
+
+teste('aplicar migracoes em banco antigo deixa o esquema completo e idempotente', function () {
+    $pdo = bancoAntigoInstalador();
+    igual(3, count(Instalador::aplicarMigracoes($pdo)));
+    verdadeiro(in_array('esgotado', Instalador::colunas($pdo, 'uso_ia'), true), 'uso_ia sem esgotado');
+    verdadeiro(Instalador::tabelaExiste($pdo, 'uso_ia_minuto'), 'uso_ia_minuto ausente');
+    verdadeiro(in_array('id', Instalador::colunas($pdo, 'tentativas_login'), true), 'tentativas_login sem id');
+    $pdo->exec("INSERT INTO tentativas_login (id, ip, em) VALUES ('a', '1.2.3.4', 1)");
+    igual([], Instalador::migracoesPendentes($pdo));
+    igual([], Instalador::aplicarMigracoes($pdo));
+});
+
+teste('ajustarSchemaMysql marca cada CREATE TABLE e nao mexe nos INSERT', function () {
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    $ajustado = Instalador::ajustarSchemaMysql($sql);
+    $criadas = substr_count($sql, 'CREATE TABLE');
+    igual($criadas, substr_count($ajustado, 'DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;'));
+    igual(substr_count($sql, 'INSERT INTO'), substr_count($ajustado, 'INSERT INTO'));
+    verdadeiro(str_contains($ajustado, "('5f1c0000-0000-4000-8000-000000000003', 3, 0, 0, NULL, 'Inglês', '#ff6b8b', 2);"), 'INSERT alterado');
+});
+
+teste('instalar em banco vazio cria esquema e trava', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    $r = Instalador::instalar($pdo, $sql, $pasta);
+    igual(Instalador::CRIADO, $r['resultado']);
+    verdadeiro(Instalador::tabelaExiste($pdo, 'usuario'), 'usuario nao criada');
+    verdadeiro(Instalador::travado($pasta), 'lock nao criado');
+    apagarPastaInstalador($pasta);
+});
+
+teste('instalar pela web nao faz nada quando usuario ja existe', function () {
+    $pdo = bancoAntigoInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta, true);
+    igual(Instalador::JA_INSTALADO, $r['resultado']);
+    igual(false, Instalador::tabelaExiste($pdo, 'uso_ia_minuto'), 'nao deveria migrar pela web');
+    apagarPastaInstalador($pasta);
+});
+
+teste('instalar sem flag em banco existente migra', function () {
+    $pdo = bancoAntigoInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual(3, count($r['migracoes']));
+    apagarPastaInstalador($pasta);
+});
+
+teste('travado detecta o lock de instalacao', function () {
+    $pasta = pastaTemporariaInstalador();
+    igual(false, Instalador::travado($pasta));
+    Instalador::travar($pasta);
+    verdadeiro(Instalador::travado($pasta));
+    apagarPastaInstalador($pasta);
+});
+
+teste('garantirUtf8mb4 nao faz nada fora do MySQL', function () {
+    igual(0, Instalador::garantirUtf8mb4(sqliteMemoriaInstalador()));
+});

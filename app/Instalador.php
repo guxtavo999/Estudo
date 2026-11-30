@@ -1,0 +1,155 @@
+<?php
+declare(strict_types=1);
+
+// Instalação e migrações aditivas do banco. Funciona com MySQL (Hostinger) e SQLite (testes).
+// Idempotente: pode rodar várias vezes. Só cria o esquema se a tabela `usuario` não existir.
+final class Instalador
+{
+    public const TRAVA = 'instalado.lock';
+
+    // Resultado de instalar(): o que foi feito nesta rodada.
+    public const CRIADO = 'criado';
+    public const MIGRADO = 'migrado';
+    public const JA_INSTALADO = 'ja_instalado';
+
+    public static function driver(PDO $pdo): string
+    {
+        return (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    }
+
+    public static function tabelaExiste(PDO $pdo, string $tabela): bool
+    {
+        if (self::driver($pdo) === 'sqlite') {
+            $st = $pdo->prepare("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?");
+        } else {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?');
+        }
+        $st->execute([$tabela]);
+        return (int) $st->fetchColumn() > 0;
+    }
+
+    public static function colunas(PDO $pdo, string $tabela): array
+    {
+        if (!self::tabelaExiste($pdo, $tabela)) {
+            return [];
+        }
+        if (self::driver($pdo) === 'sqlite') {
+            $linhas = $pdo->query('PRAGMA table_info(' . $tabela . ')')->fetchAll();
+            return array_column($linhas, 'name');
+        }
+        $linhas = $pdo->query('SHOW COLUMNS FROM `' . $tabela . '`')->fetchAll();
+        return array_column($linhas, 'Field');
+    }
+
+    // Lista das mudanças aditivas que ainda faltam em um banco criado antes de uma versão do schema.
+    // Devolve pares [descrição, SQL]. Banco já completo devolve lista vazia.
+    public static function migracoesPendentes(PDO $pdo): array
+    {
+        $pendentes = [];
+        if (self::tabelaExiste($pdo, 'uso_ia') && !in_array('esgotado', self::colunas($pdo, 'uso_ia'), true)) {
+            $pendentes[] = ['uso_ia.esgotado', 'ALTER TABLE uso_ia ADD COLUMN esgotado INT NOT NULL DEFAULT 0'];
+        }
+        if (!self::tabelaExiste($pdo, 'uso_ia_minuto')) {
+            $pendentes[] = ['uso_ia_minuto', 'CREATE TABLE uso_ia_minuto (minuto BIGINT PRIMARY KEY, tokens INT NOT NULL DEFAULT 0)'];
+        }
+        // tentativas_login é um registro curto de tentativas de senha (janela de minutos).
+        // Sem a coluna id, a tabela é recriada: o histórico antigo não tem valor para a segurança.
+        if (self::tabelaExiste($pdo, 'tentativas_login') && !in_array('id', self::colunas($pdo, 'tentativas_login'), true)) {
+            $pendentes[] = ['tentativas_login.id', 'DROP TABLE tentativas_login; CREATE TABLE tentativas_login (id VARCHAR(36) PRIMARY KEY, ip VARCHAR(45) NOT NULL, em BIGINT NOT NULL)'];
+        }
+        return $pendentes;
+    }
+
+    // Converte para utf8mb4 as tabelas do banco que ainda não estão assim (bancos criados antes do ajuste).
+    // Só MySQL. Cada tabela é independente: falha de uma não impede as outras. Devolve quantas converteu.
+    public static function garantirUtf8mb4(PDO $pdo): int
+    {
+        if (self::driver($pdo) !== 'mysql') {
+            return 0;
+        }
+        $convertidas = 0;
+        $linhas = $pdo->query("SELECT TABLE_NAME AS t, TABLE_COLLATION AS c FROM information_schema.tables WHERE table_schema = DATABASE()")->fetchAll();
+        foreach ($linhas as $linha) {
+            if (str_starts_with((string) $linha['c'], 'utf8mb4')) {
+                continue;
+            }
+            try {
+                $pdo->exec('ALTER TABLE `' . str_replace('`', '``', (string) $linha['t']) . '` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+                $convertidas++;
+            } catch (PDOException) {
+                // Segue para a próxima tabela; o app continua, só sem a conversão desta.
+            }
+        }
+        return $convertidas;
+    }
+
+    // Aplica as migrações pendentes. Devolve as descrições aplicadas.
+    public static function aplicarMigracoes(PDO $pdo): array
+    {
+        $aplicadas = [];
+        foreach (self::migracoesPendentes($pdo) as [$descricao, $sql]) {
+            Db::aplicarSchema($pdo, $sql);
+            $aplicadas[] = $descricao;
+        }
+        return $aplicadas;
+    }
+
+    // No MySQL, define utf8mb4 em cada CREATE TABLE (o schema.sql fica portátil para SQLite).
+    // O fim de CREATE TABLE é sempre "\n);" no schema; INSERT termina na mesma linha com ");".
+    public static function ajustarSchemaMysql(string $sql): string
+    {
+        return preg_replace('/\n\);/', "\n) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;", $sql);
+    }
+
+    // Tenta alterar o charset do banco inteiro. Em hospedagem compartilhada pode não ser permitido: segue sem erro.
+    public static function tentarCharsetDoBanco(PDO $pdo): bool
+    {
+        if (self::driver($pdo) !== 'mysql') {
+            return false;
+        }
+        try {
+            $nome = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+            if ($nome === '') {
+                return false;
+            }
+            $pdo->exec('ALTER DATABASE `' . str_replace('`', '``', $nome) . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            return true;
+        } catch (PDOException) {
+            return false;
+        }
+    }
+
+    // Instala ou migra. Se `usuario` não existe, cria tudo (schema.sql). Senão, só aplica migrações aditivas.
+    // Com $somenteSeNovo = true (1ª visita pela web), não faz nada quando o banco já está instalado.
+    public static function instalar(PDO $pdo, string $schemaSql, string $pastaDados, bool $somenteSeNovo = false): array
+    {
+        if (self::tabelaExiste($pdo, 'usuario')) {
+            if ($somenteSeNovo) {
+                return ['resultado' => self::JA_INSTALADO, 'migracoes' => []];
+            }
+            self::garantirUtf8mb4($pdo);
+            return ['resultado' => self::MIGRADO, 'migracoes' => self::aplicarMigracoes($pdo)];
+        }
+        if (self::driver($pdo) === 'mysql') {
+            self::tentarCharsetDoBanco($pdo);
+            $schemaSql = self::ajustarSchemaMysql($schemaSql);
+        }
+        Db::aplicarSchema($pdo, $schemaSql);
+        self::travar($pastaDados);
+        return ['resultado' => self::CRIADO, 'migracoes' => []];
+    }
+
+    // Trava: cria app/dados/instalado.lock. A instalação pela web só roda sem essa trava.
+    public static function travar(string $pastaDados): void
+    {
+        if (!is_dir($pastaDados)) {
+            mkdir($pastaDados, 0775, true);
+        }
+        file_put_contents($pastaDados . '/' . self::TRAVA, date('c') . "\n");
+    }
+
+    public static function travado(string $pastaDados): bool
+    {
+        return is_file($pastaDados . '/' . self::TRAVA);
+    }
+}

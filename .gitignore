@@ -6,3 +6,4 @@ public/api/caminho.php
 app/dados/
 dados-dev.sqlite
 .claude/
+dist/

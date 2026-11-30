@@ -1,7 +1,8 @@
 <?php
-// Copie este arquivo para app/config.php (ignorado pelo git) e preencha com os valores reais.
-// Nunca versione app/config.php: ele contém segredos.
+// Copie este arquivo para app/config.php e preencha os valores reais.
+// app/config.php contém senhas e chaves: nunca envie para o GitHub nem coloque em public/.
 return [
+    // Banco MySQL da Hostinger (hPanel > Bancos de dados MySQL). Os nomes exatos aparecem na lista do hPanel.
     'banco' => [
         'host' => 'localhost',
         'nome' => 'NOME_DO_BANCO',
@@ -14,14 +15,17 @@ return [
     // 'DB_DRIVER' => 'sqlite',
     // 'DB_ARQUIVO' => __DIR__ . '/../dados-dev.sqlite',
 
-    // IA (transcrição das prints pelo cron). Chaves só aqui, nunca em public/ nem em respostas da API.
+    // IA (transcrição das prints pelo cron). Chave da Groq: cole a sua aqui. Nunca compartilhe este arquivo.
     'GROQ_KEY' => '',
     'GROQ_MODELO' => 'qwen/qwen3.8-27b',
-    // Fallback opcional: vazio desliga o Gemini.
+    // Fallback opcional: deixe vazio para desligar o Gemini.
     'GEMINI_KEY' => '',
-    'GEMINI_MODELO' => 'gemini-2.5-flash',
+    'GEMINI_MODELO' => '',
     // Pedidos por dia antes de parar (cota gratuita de referência ~1.000/dia).
     'IA_LIMITE_DIA' => 900,
     // Orçamento de tokens por minuto (cota de referência ~8.000/min).
     'IA_TOKENS_MIN' => 6000,
+
+    // Pasta das prints enviadas. Deixe comentado para usar app/dados/prints (fica fora de public/).
+    // 'PASTA_PRINTS' => '/home/USUARIO/estudos-dados/prints',
 ];
