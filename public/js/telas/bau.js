@@ -1,5 +1,6 @@
 // Tela Baú: campo único + Guardar (detecta o tipo), tipo escolhido à mão, filtros com contagem e cartões.
 // Salva na hora com o que já se sabe; título e capa chegam depois por links/meta, sem sobrescrever edição.
+// A barra de guardar é montada uma vez: só filtros e grade são redesenhados (o foco e o texto digitado ficam).
 import * as db from '../dados/db.js';
 import { salvar, apagar, aoMudar } from '../dados/sync.js';
 import { chamar } from '../dados/api.js';
@@ -46,7 +47,7 @@ function camposDo(texto, tipoEscolhido, autor) {
   return { tipo: detectado.tipo, url: detectado.url };
 }
 
-const ROTULO_ESCOLHA = [
+const ESCOLHAS = [
   ['auto', 'Detectar'], ['link', 'Link'], ['video', 'Vídeo'], ['livro', 'Livro'], ['dica', 'Dica'],
 ];
 
@@ -55,66 +56,69 @@ export async function montar(alvo, params = {}) {
   let versao = 0;
   let filtro = 'tudo';
   let escolha = 'auto';
-  // Rascunho do que está sendo digitado: sobrevive às redesenhadas (troca de tipo, sincronização).
-  let rascunho = '';
-  let rascunhoAutor = '';
+
+  const campo = el('input', { type: 'text', 'aria-label': 'O que guardar' });
+  const autor = el('input', { type: 'text', placeholder: 'Ex.: Robert C. Martin', 'aria-label': 'Autor do livro', maxlength: '200' });
+  const campoAutor = el('label', { classe: 'campo-autor' }, ['Autor', autor]);
+  const botoesTipo = ESCOLHAS.map(([chave, rotulo]) => el('button', {
+    type: 'button', texto: rotulo,
+    onclick: () => { escolha = chave; atualizarBarra(); },
+  }));
+
+  // Estado visual da barra (tipo escolhido, campo de autor, dica do campo).
+  function atualizarBarra() {
+    ESCOLHAS.forEach(([chave], i) => botoesTipo[i].setAttribute('aria-pressed', String(escolha === chave)));
+    campoAutor.hidden = escolha !== 'livro';
+    campo.placeholder = escolha === 'livro' ? 'Título do livro' : 'Cole um link ou escreva uma dica, um livro, um vídeo…';
+  }
+
+  async function guardar() {
+    const texto = campo.value.trim();
+    if (!texto) {
+      aviso('Cole um link ou escreva algo para guardar.', 'erro');
+      return;
+    }
+    const tipoEscolhido = escolha === 'auto' ? null : escolha;
+    const campos = camposDo(texto, tipoEscolhido, autor.value.trim());
+    if (!campos) {
+      aviso('Esse texto não parece um link. Escolha "Dica" para guardar como texto.', 'erro');
+      return;
+    }
+    try {
+      const linha = await salvar('bau_itens', { id: uuid(), ...campos });
+      await salvar('atividade', { id: diaLocal(new Date()) }).catch(() => {});
+      campo.value = '';
+      autor.value = '';
+      campo.focus(); // segue no campo para colar o próximo item
+      if (linha.url) completarComMeta(linha.id, linha.url);
+    } catch {
+      aviso('Não foi possível guardar.', 'erro');
+    }
+  }
+
+  const campoGuardar = el('form', { classe: 'guardar', onsubmit: (e) => { e.preventDefault(); guardar(); } }, [
+    campo,
+    el('button', { type: 'submit', classe: 'btn', texto: 'Guardar' }),
+  ]);
+  const barra = el('div', {}, [
+    campoGuardar,
+    el('div', { classe: 'guardar-tipo', role: 'group', 'aria-label': 'Tipo do item' }, [el('span', { texto: 'Tipo:' }), ...botoesTipo]),
+    el('div', { classe: 'guardar-livro' }, [campoAutor]),
+  ]);
+  const areaFiltros = el('div');
+  const areaGrade = el('div');
+  alvo.replaceChildren(
+    el('p', { classe: 'oi', texto: 'Tudo que você achou por aí e não quer perder' }),
+    el('h1', { classe: 'titulo', texto: 'Baú' }),
+    barra,
+    areaFiltros,
+    areaGrade,
+  );
+  atualizarBarra();
 
   async function carregar() {
     const [itens, materias] = await Promise.all(['bau_itens', 'materias'].map((e) => db.todos(e)));
     return { itens: vivos(itens), materias: vivos(materias) };
-  }
-
-  function barraDeGuardar(redesenhar) {
-    const campo = el('input', {
-      type: 'text',
-      placeholder: escolha === 'livro' ? 'Título do livro' : 'Cole um link ou escreva uma dica, um livro, um vídeo…',
-      'aria-label': 'O que guardar',
-      value: rascunho,
-    });
-    campo.addEventListener('input', () => { rascunho = campo.value; });
-    const autor = el('input', { type: 'text', placeholder: 'Ex.: Robert C. Martin', 'aria-label': 'Autor do livro', maxlength: '200', value: rascunhoAutor });
-    autor.addEventListener('input', () => { rascunhoAutor = autor.value; });
-    const campoAutor = el('label', { classe: 'campo-autor', hidden: escolha !== 'livro' }, ['Autor', autor]);
-
-    const botoes = ROTULO_ESCOLHA.map(([chave, rotulo]) => el('button', {
-      type: 'button', 'aria-pressed': String(escolha === chave), texto: rotulo,
-      onclick: () => { escolha = chave; redesenhar(); },
-    }));
-
-    async function guardar() {
-      const texto = campo.value.trim();
-      if (!texto) {
-        aviso('Cole um link ou escreva algo para guardar.', 'erro');
-        return;
-      }
-      const tipoEscolhido = escolha === 'auto' ? null : escolha;
-      const campos = camposDo(texto, tipoEscolhido, autor.value.trim());
-      if (!campos) {
-        aviso('Esse texto não parece um link. Escolha "Dica" para guardar como texto.', 'erro');
-        return;
-      }
-      try {
-        const linha = await salvar('bau_itens', { id: uuid(), ...campos });
-        await salvar('atividade', { id: diaLocal(new Date()) }).catch(() => {});
-        rascunho = '';
-        rascunhoAutor = '';
-        if (linha.url) completarComMeta(linha.id, linha.url);
-      } catch {
-        aviso('Não foi possível guardar.', 'erro');
-      }
-    }
-
-    const formulario = el('form', { classe: 'guardar', onsubmit: (e) => { e.preventDefault(); guardar(); } }, [
-      campo,
-      el('button', { type: 'submit', classe: 'btn', texto: 'Guardar' }),
-    ]);
-    return el('div', {}, [
-      formulario,
-      el('div', { classe: 'guardar-tipo', role: 'group', 'aria-label': 'Tipo do item' }, [
-        el('span', { texto: 'Tipo:' }), ...botoes,
-      ]),
-      el('div', { classe: 'guardar-livro' }, [campoAutor]),
-    ]);
   }
 
   async function desenhar() {
@@ -123,28 +127,20 @@ export async function montar(alvo, params = {}) {
     if (!ativo || minha !== versao || (params.vigente && !params.vigente())) return;
 
     const contagem = contarPorTipo(itens);
-    const filtros = el('div', { classe: 'filtros', role: 'group', 'aria-label': 'Filtrar por tipo' },
+    areaFiltros.replaceChildren(el('div', { classe: 'filtros', role: 'group', 'aria-label': 'Filtrar por tipo' },
       FILTROS.map((f) => el('button', {
         type: 'button', classe: f.chave === filtro ? 'on' : '', 'aria-pressed': String(f.chave === filtro),
         onclick: () => { filtro = f.chave; desenhar(); },
-      }, [f.rotulo, el('em', { texto: String(contagem[f.chave]) })])));
+      }, [f.rotulo, el('em', { texto: String(contagem[f.chave]) })]))));
 
     const lista = filtrarItens(itens, filtro);
-    const grade = lista.length
+    areaGrade.replaceChildren(lista.length
       ? el('div', { classe: 'grade-bau' }, lista.map((item) => cartaoDoItem(item, {
         materias,
         aoMudar: (campos) => salvar('bau_itens', { id: item.id, ...campos }).catch(() => aviso('Não foi possível salvar.', 'erro')),
         aoApagar: () => apagarItem(item),
       })))
-      : el('p', { classe: 'vazio', texto: itens.length ? 'Nada nesse filtro ainda.' : 'Nada guardado ainda. Cole um link ou escreva uma dica acima.' });
-
-    alvo.replaceChildren(
-      el('p', { classe: 'oi', texto: 'Tudo que você achou por aí e não quer perder' }),
-      el('h1', { classe: 'titulo', texto: 'Baú' }),
-      barraDeGuardar(() => desenhar()),
-      filtros,
-      grade,
-    );
+      : el('p', { classe: 'vazio', texto: itens.length ? 'Nada nesse filtro ainda.' : 'Nada guardado ainda. Cole um link ou escreva uma dica acima.' }));
   }
 
   async function apagarItem(item) {

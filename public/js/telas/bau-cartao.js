@@ -34,9 +34,29 @@ function linkDoTitulo(item) {
   })]);
 }
 
+// Capa vinda do servidor: só http(s) absoluto. Qualquer outra coisa não vira imagem.
+function imagemDoItem(item, classe) {
+  if (!item.imagem) return null;
+  try {
+    if (!['http:', 'https:'].includes(new URL(item.imagem).protocol)) return null;
+  } catch {
+    return null;
+  }
+  // Se a imagem falhar ao carregar, sai e o fundo (gradiente ou letra) continua aparecendo.
+  return el('img', {
+    classe,
+    src: item.imagem,
+    alt: '',
+    loading: 'lazy',
+    referrerpolicy: 'no-referrer',
+    onerror: (e) => e.currentTarget.remove(),
+  });
+}
+
 function corpoVideo(item) {
   const dur = formatarDuracao(item.duracao_s);
   const thumb = el('div', { classe: 'thumb', estilo: '--t1:#ff6b8b;--t2:#7b2ff7' }, [
+    imagemDoItem(item, 'thumb-img'),
     el('span', { classe: 'play', 'aria-hidden': 'true', texto: '▶' }),
     dur ? el('span', { classe: 'dur', texto: dur }) : null,
   ]);
@@ -49,7 +69,13 @@ function corpoLink(item) {
   const fav = el('span', {
     classe: 'fav', 'aria-hidden': 'true', estilo: `background:${corDoTexto(dominio || letra, CORES_FAVICON)}`, texto: letra,
   });
-  return [fav, el('div', { classe: 'tipo', texto: rotuloTipo('link') }), linkDoTitulo(item), dominioEl(item)];
+  return [
+    imagemDoItem(item, 'capa-link'),
+    fav,
+    el('div', { classe: 'tipo', texto: rotuloTipo('link') }),
+    linkDoTitulo(item),
+    dominioEl(item),
+  ];
 }
 
 function corpoLivro(item) {

@@ -220,7 +220,12 @@ final class Links
         $location = null;
 
         $ch = curl_init($url);
-        curl_setopt_array($ch, [
+        $opcoesTls = [];
+        // Windows sem bundle de CA: usa o repositório do sistema. A verificação do certificado continua ligada.
+        if (defined('CURLSSLOPT_NATIVE_CA')) {
+            $opcoesTls[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
+        }
+        curl_setopt_array($ch, $opcoesTls + [
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_RESOLVE => [$partes['host'] . ':' . $porta . ':' . $ip],
@@ -239,9 +244,15 @@ final class Links
                 return strlen($dados) > $espaco ? 0 : strlen($dados); // 0 interrompe ao passar do limite
             },
         ]);
-        curl_exec($ch);
+        $ok = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $errno = curl_errno($ch);
+        $erro = curl_error($ch);
         curl_close($ch);
+        // 23 (CURLE_WRITE_ERROR) é o corte proposital do limite de 512 KB: não é falha.
+        if ($ok === false && $errno !== 23) {
+            error_log("links/meta: cURL erro $errno ao buscar $url: $erro");
+        }
 
         $resposta = ['status' => $status, 'corpo' => $corpo];
         if ($location !== null) {
