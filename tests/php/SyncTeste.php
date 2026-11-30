@@ -91,6 +91,7 @@ teste('conflito: texto de B vai para nota nova "Conflito: ..." e A permanece', f
     $res = $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de B'], $revBase)]);
 
     igual(1, count($res['conflitos']));
+    igual(1, count($res['conflitos']), 'conflito ocorreu');
     igual(SYNC_NOTA, $res['conflitos'][0]['id']);
     $novaId = $res['conflitos'][0]['nova_nota_id'];
     $st = $db->pdo()->prepare('SELECT texto, assunto_id, ordem FROM notas WHERE id = ?');
@@ -131,7 +132,8 @@ teste('C1: reenvio de criacao com texto diferente preserva edicao de B e gera co
     $db = testDb();
     $sync = new Sync($db);
     sincCriarNotaBase($sync, 'texto de A');
-    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de B'], 5)]);
+    $base = sincRevNota($db);
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de B'], $base)]);
     $res = $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'texto' => 'texto de A', 'ordem' => 1])]);
     igual(1, count($res['conflitos']), 'reenvio sem base gera conflito');
     $texto = $db->pdo()->query("SELECT texto FROM notas WHERE id = '" . SYNC_NOTA . "'")->fetchColumn();
@@ -177,10 +179,13 @@ teste('I3: reenviar a mesma mudanca conflitante gera exatamente uma copia', func
     $db = testDb();
     $sync = new Sync($db);
     sincCriarNotaBase($sync, 'texto de A');
-    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de A2'], 5)]);
-    $envio = sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de B'], 5);
+    $base = sincRevNota($db);
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de A2'], $base)]);
+    $envio = sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de B'], $base);
     $primeiro = $sync->enviar([$envio]);
     $segundo = $sync->enviar([$envio]);
+    igual(1, count($primeiro['conflitos']), 'primeiro envio gera conflito');
+    igual(1, count($segundo['conflitos']), 'reenvio tambem reporta o conflito');
     igual($primeiro['conflitos'][0]['nova_nota_id'], $segundo['conflitos'][0]['nova_nota_id']);
     $copias = (int) $db->pdo()->query("SELECT COUNT(*) FROM notas WHERE texto = 'Conflito: texto de B'")->fetchColumn();
     igual(1, $copias);
@@ -211,4 +216,22 @@ teste('I5: campo de tipo invalido vai para rejeitados com campo_invalido, sem er
     igual(2, count($r['rejeitados']));
     igual('campo_invalido', $r['rejeitados'][0]['codigo']);
     igual('campo_invalido', $r['rejeitados'][1]['codigo']);
+});
+
+function sincRevNota(Db $db): int
+{
+    return (int) $db->pdo()->query("SELECT rev FROM notas WHERE id = '" . SYNC_NOTA . "'")->fetchColumn();
+}
+
+teste('falha nao-SyncErro em um item (PDOException) desfaz o lote inteiro', function () {
+    $db = testDb();
+    $db->pdo()->exec("CREATE TRIGGER falha_cards BEFORE INSERT ON cards BEGIN SELECT RAISE(ABORT, 'falha simulada'); END");
+    $sync = new Sync($db);
+    lanca(PDOException::class, fn() => $sync->enviar([
+        sincMudanca('materias', SYNC_MATERIA, ['nome' => 'X', 'cor' => '#000000']),
+        sincMudanca('cards', SYNC_NOTA, ['tipo' => 'pergunta', 'conteudo' => 'c']),
+    ]));
+    $n = (int) $db->pdo()->query("SELECT COUNT(*) FROM materias WHERE id = '" . SYNC_MATERIA . "'")->fetchColumn();
+    igual(0, $n, 'materia do lote nao deve ficar gravada');
+    igual(4, $db->proximoRev(), 'contador voltou ao estado anterior ao lote');
 });
