@@ -4,24 +4,25 @@
 
 // Mapeia cada caractere normalizado de volta à posição no texto original,
 // para recortar o trecho sem perder a formatação do original.
-// Colapsa espaços, tira acentos (NFD) e iguala plural -ões/-oes ao singular -ão
-// (objeções ~ objeção), palavra por palavra.
-function fecharPalavra(palavra, saida) {
+// Colapsa espaços e tira acentos (NFD). Com `plural = true`, também iguala
+// -ões/-oes ao singular -ão (objeções ~ objeção), palavra por palavra.
+// Só a chave de busca usa `plural`; normalizar() nunca faz essa troca.
+function fecharPalavra(palavra, saida, plural) {
   const n = palavra.length;
-  if (n >= 3 && palavra[n - 3].c === 'o' && palavra[n - 2].c === 'e' && palavra[n - 1].c === 's') {
+  if (plural && n >= 3 && palavra[n - 3].c === 'o' && palavra[n - 2].c === 'e' && palavra[n - 1].c === 's') {
     palavra.splice(n - 3, 3, { c: 'a', i: palavra[n - 3].i }, { c: 'o', i: palavra[n - 1].i });
   }
   for (const p of palavra) saida.push(p);
   palavra.length = 0;
 }
 
-function mapear(s) {
+function mapear(s, plural) {
   const pecas = [];
   const palavra = [];
   let off = 0;
   for (const ch of String(s)) {
     if (/\s/.test(ch)) {
-      fecharPalavra(palavra, pecas);
+      fecharPalavra(palavra, pecas, plural);
       if (!pecas.length || pecas[pecas.length - 1].c !== ' ') pecas.push({ c: ' ', i: off });
     } else {
       const pedaco = ch.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -29,12 +30,18 @@ function mapear(s) {
     }
     off += ch.length;
   }
-  fecharPalavra(palavra, pecas);
+  fecharPalavra(palavra, pecas, plural);
   return { norm: pecas.map((p) => p.c).join(''), idx: pecas.map((p) => p.i) };
 }
 
+// Forma canônica para exibição/comparação literal (ex.: dedupe): sem acento, minúsculas, espaços colapsados.
 export function normalizar(s) {
-  return mapear(s).norm.trim();
+  return mapear(s, false).norm.trim();
+}
+
+// Chave usada só pela busca: normalizar + plural -ões/-oes ~ -ão.
+function chaveBusca(s) {
+  return mapear(s, true).norm.trim();
 }
 
 function contar(texto, termo) {
@@ -58,8 +65,8 @@ export function criarIndice(docs) {
         titulo,
         texto,
         extra: d.extra,
-        _titulo: normalizar(titulo),
-        _texto: normalizar(texto),
+        _titulo: chaveBusca(titulo),
+        _texto: chaveBusca(texto),
       };
     }),
   };
@@ -67,7 +74,7 @@ export function criarIndice(docs) {
 
 // Até 120 caracteres do original em volta da 1ª ocorrência do termo.
 function trechoEm(original, termo) {
-  const { norm, idx } = mapear(original);
+  const { norm, idx } = mapear(original, true);
   const pos = norm.indexOf(termo);
   if (pos === -1) return original.slice(0, 120);
   const origem = idx[pos];
@@ -76,7 +83,7 @@ function trechoEm(original, termo) {
 }
 
 export function buscar(indice, consulta, limite = 30) {
-  const termos = normalizar(consulta).split(' ').filter(Boolean);
+  const termos = chaveBusca(consulta).split(' ').filter(Boolean);
   if (termos.length === 0) return [];
 
   const resultados = [];

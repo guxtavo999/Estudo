@@ -2,7 +2,7 @@
 // - card novo = repeticoes === 0 (depois de um "errei" o card volta a ser novo, de propósito).
 // - errei: intervalo 1 dia e repeticoes zera.
 // - novo: acertei 7, dificil 3.
-// - em revisão: acertei = round(intervalo * 2.5), dificil = round(intervalo * 1.2), mínimo 1 dia.
+// - em revisão: acertei = round(intervalo * 2.5); dificil = max(round(intervalo * 1.2), intervalo + 1); mínimo 1 dia.
 // - dificil e acertei incrementam repeticoes.
 
 function proximoIntervalo(card, nota) {
@@ -13,7 +13,7 @@ function proximoIntervalo(card, nota) {
 
   let proximo;
   if (nota === 'acertei') proximo = novo ? 7 : Math.round(intervalo * 2.5);
-  else proximo = novo ? 3 : Math.round(intervalo * 1.2);
+  else proximo = novo ? 3 : Math.max(Math.round(intervalo * 1.2), intervalo + 1);
 
   return { intervalo: Math.max(1, proximo), repeticoes: repeticoes + 1 };
 }

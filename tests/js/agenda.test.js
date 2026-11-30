@@ -23,6 +23,15 @@ test('card em revisão: dificil multiplica por 1.2 (7 -> 8)', () => {
   assert.equal(r.repeticoes, 2);
 });
 
+test('dificil em revisão nunca fica igual ao intervalo (intervalo + 1 mínimo)', () => {
+  // round(1*1.2)=1 -> max(1, 2) = 2
+  assert.equal(responder({ intervalo_dias: 1, repeticoes: 1 }, 'dificil', hoje).intervalo_dias, 2);
+  // round(2*1.2)=2 -> max(2, 3) = 3
+  assert.equal(responder({ intervalo_dias: 2, repeticoes: 1 }, 'dificil', hoje).intervalo_dias, 3);
+  assert.equal(previsao({ intervalo_dias: 1, repeticoes: 1 }).dificil, 'em 2 dias');
+  assert.equal(previsao({ intervalo_dias: 2, repeticoes: 1 }).dificil, 'em 3 dias');
+});
+
 test('errei zera repeticoes e volta a 1 dia', () => {
   const r = responder({ intervalo_dias: 7, repeticoes: 1 }, 'errei', hoje);
   assert.equal(r.intervalo_dias, 1);

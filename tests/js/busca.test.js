@@ -11,6 +11,17 @@ test('normalizar tira acentos, põe minúsculas e colapsa espaços', () => {
   assert.equal(normalizar('  OBJEÇÃO   de  Preço '), 'objecao de preco');
 });
 
+test('normalizar não muda palavras em -ões/-oes (só acento, caixa e espaço)', () => {
+  assert.equal(normalizar('Objeções e Ações'), 'objecoes e acoes');
+  assert.equal(normalizar('opções'), 'opcoes');
+});
+
+test('busca acha singular e plural em -ão/-ões nos dois sentidos', () => {
+  const idx = criarIndice([{ id: 'p', tipo: 'nota', titulo: 'Opções de compra', texto: '' }]);
+  assert.deepEqual(buscar(idx, 'opcao').map((r) => r.id), ['p']);
+  assert.deepEqual(buscar(idx, 'opcoes').map((r) => r.id), ['p']);
+});
+
 test('busca sem acento acha termos com acento e vice-versa', () => {
   const ids = buscar(criarIndice(docs), 'objecao preco').map((r) => r.id);
   assert.deepEqual(ids, ['1', '2']);
