@@ -329,3 +329,35 @@ test('C1b: salvar entre a leitura e a escrita da remoção da fila não se perde
   assert.equal(fila.length, 1);
   assert.equal(fila[0].campos.texto, 'v2');
 });
+
+test('encerrar espera o pull em curso e nada é gravado nem buscado depois disso', async () => {
+  const db = dbFalso();
+  let pulls = 0;
+  let liberarPull = null;
+  const chamar = async (caminho, opcoes) => {
+    if (opcoes?.metodo === 'POST') return { ok: true, rev_atual: 0, conflitos: [], rejeitados: [] };
+    pulls++;
+    await new Promise((r) => { liberarPull = r; }); // pull lento, segurado pelo teste
+    return {
+      ok: true,
+      rev_atual: 5,
+      mudancas: { notas: [{ id: 'n9', rev: 5, apagado_em: null, texto: 'do servidor', criado_em: 0, atualizado_em: 0 }] },
+    };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  const emCurso = s.sincronizar();
+  while (!liberarPull) await tick();
+
+  const parar = s.encerrar(); // o pull ainda não terminou
+  liberarPull();
+  await parar;
+  assert.equal((await db.todos('notas')).length, 1, 'o pull em curso precisa ter terminado antes de encerrar resolver');
+
+  // Simula a limpeza do aparelho logo após o encerramento.
+  await db.apagarLocal('notas', 'n9');
+  await emCurso;
+  await s.sincronizar(); // depois de encerrar, nova execução não busca nada
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(pulls, 1);
+  assert.equal((await db.todos('notas')).length, 0, 'nenhuma escrita depois do encerramento');
+});

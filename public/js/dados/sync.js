@@ -60,6 +60,7 @@ export function criarSync({
 } = {}) {
   let emCurso = null;
   const ouvintes = new Set();
+  let encerrado = false; // true depois de encerrar(): nenhuma etapa nova começa
 
   // Trava: cada operação roda depois da anterior terminar. Erro numa não derruba as seguintes.
   let fimDaVez = Promise.resolve();
@@ -162,9 +163,9 @@ export function criarSync({
     let enviadas = 0;
     let recebidas = 0;
     try {
-      enviadas = await enviarFila();
-      enviadas += await enviarPrints();
-      recebidas = await puxar();
+      if (!encerrado) enviadas = await enviarFila();
+      if (!encerrado) enviadas += await enviarPrints();
+      if (!encerrado) recebidas = await puxar();
     } catch (e) {
       if (e instanceof SemSessao) {
         emitir('estudos:precisa-login', {});
@@ -175,6 +176,11 @@ export function criarSync({
     }
     avisar();
     return { enviadas, recebidas };
+  }
+
+  // Espera a execução em curso (se houver) terminar, sem lançar erro.
+  function aguardar() {
+    return (emCurso ?? Promise.resolve()).catch(() => {});
   }
 
   function sincronizar() {
@@ -229,6 +235,15 @@ export function criarSync({
     apagar,
     enviarPrint,
     sincronizar,
+    aguardar,
+    // Para novas etapas e devolve promessa que resolve quando a execução em curso acaba.
+    encerrar() {
+      encerrado = true;
+      return aguardar();
+    },
+    reabrir() {
+      encerrado = false;
+    },
     aoMudar(fn) {
       ouvintes.add(fn);
       return () => ouvintes.delete(fn);
@@ -244,20 +259,24 @@ export const salvar = (...args) => padrao.salvar(...args);
 export const apagar = (...args) => padrao.apagar(...args);
 export const enviarPrint = (...args) => padrao.enviarPrint(...args);
 export const sincronizar = () => padrao.sincronizar();
+export const aguardarSincronizacao = () => padrao.aguardar();
 export const aoMudar = (fn) => padrao.aoMudar(fn);
 
 // Liga os disparos: ao abrir, ao voltar ao app, ao ficar online e a cada 3 min com o app aberto.
 export function iniciarSincronizacao() {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => Promise.resolve();
+  padrao.reabrir();
   const aoVoltar = () => { if (document.visibilityState === 'visible') padrao.sincronizar().catch(() => {}); };
   const aoConectar = () => padrao.sincronizar().catch(() => {});
   document.addEventListener('visibilitychange', aoVoltar);
   window.addEventListener('online', aoConectar);
   const timer = setInterval(aoConectar, INTERVALO_MS);
   aoConectar();
+  // Para os disparos e devolve promessa que resolve quando a sincronização em curso termina.
   return () => {
     document.removeEventListener('visibilitychange', aoVoltar);
     window.removeEventListener('online', aoConectar);
     clearInterval(timer);
+    return padrao.encerrar();
   };
 }

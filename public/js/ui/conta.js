@@ -1,7 +1,7 @@
 // Menu da conta: Sair e Sair de todos os aparelhos (com confirmação).
 // Começa fechado. Abre e fecha no clique; fecha com Esc e com clique fora. Um único listener global.
 import { chamar, SemSessao } from '../dados/api.js';
-import { sincronizar } from '../dados/sync.js';
+import { sincronizar, aguardarSincronizacao } from '../dados/sync.js';
 import * as db from '../dados/db.js';
 import { el } from './dom.js';
 import { aviso } from './aviso.js';
@@ -61,9 +61,13 @@ async function sair(caminho) {
       return;
     }
   }
-  // Pedir login primeiro: para a sincronização antes de apagar a cópia local.
+  // Pedir login para os disparos da sincronização. Depois espera o envio/pull em curso terminar:
+  // só então apaga, para nenhuma escrita da sincronização cair no banco depois da limpeza.
   window.dispatchEvent(new Event('estudos:precisa-login'));
-  if (saiu) await apagarAparelho();
+  if (saiu) {
+    await aguardarSincronizacao();
+    await apagarAparelho();
+  }
 }
 
 export function menuConta({ classe = '' } = {}) {
