@@ -1,0 +1,238 @@
+// Escritas locais, fila offline e sincronização com o servidor.
+// chamar e db são injetáveis (criarSync) para testar sem rede nem IndexedDB.
+// Importar este módulo não tem efeito colateral: iniciarSincronizacao() liga os disparos.
+
+import { chamar as chamarPadrao, SemSessao, SemRede, ErroApi } from './api.js';
+import * as dbPadrao from './db.js';
+import { uuid } from '../logica/uuid.js';
+
+const LOTE = 50;
+const INTERVALO_MS = 3 * 60 * 1000;
+const CODIGOS_PRINT_PERMANENTES = [400, 413, 415];
+
+const chave = (entidade, id) => `${entidade}:${id}`;
+const mesmaVersao = (a, b) =>
+  JSON.stringify([a.campos, a.base_rev, a.apagar]) === JSON.stringify([b.campos, b.base_rev, b.apagar]);
+
+// Junta uma nova mudança à fila: mesma entidade e id viram um item só.
+// Mantém o base_rev da primeira edição (é contra essa versão que o servidor compara).
+export function fundirFila(fila, novaMudanca) {
+  const i = fila.findIndex((f) => f.entidade === novaMudanca.entidade && f.id === novaMudanca.id);
+  if (i === -1) return [...fila, novaMudanca];
+  const antigo = fila[i];
+  const fundido = {
+    entidade: antigo.entidade,
+    id: antigo.id,
+    campos: { ...antigo.campos, ...novaMudanca.campos },
+    base_rev: antigo.base_rev,
+    apagar: novaMudanca.apagar,
+  };
+  return fila.map((f, j) => (j === i ? fundido : f));
+}
+
+// Aplica linhas remotas sobre as locais. Devolve um Map novo (entidade -> Map(id -> linha)).
+// Apagada no servidor sai do mapa; id que ainda está na fila fica com a versão local até ser enviado.
+export function aplicarMudancas(locais, remotas, fila) {
+  const resultado = new Map();
+  for (const [entidade, mapa] of locais) resultado.set(entidade, new Map(mapa));
+  const naFila = new Set(fila.map((f) => chave(f.entidade, f.id)));
+
+  for (const r of remotas) {
+    if (naFila.has(chave(r.entidade, r.id))) continue;
+    if (!resultado.has(r.entidade)) resultado.set(r.entidade, new Map());
+    const mapa = resultado.get(r.entidade);
+    const { entidade, ...linha } = r;
+    if (linha.apagado_em != null) mapa.delete(linha.id);
+    else mapa.set(linha.id, linha);
+  }
+  return resultado;
+}
+
+// Cria a instância de sincronização. Padrão: api.js e db.js reais.
+export function criarSync({
+  chamar = chamarPadrao,
+  db = dbPadrao,
+  alvo = typeof window !== 'undefined' ? window : new EventTarget(),
+  automatico = true,
+} = {}) {
+  let emCurso = null;
+  const ouvintes = new Set();
+
+  const emitir = (nome, detalhe) => {
+    const ev = new Event(nome);
+    ev.detail = detalhe;
+    alvo.dispatchEvent(ev);
+  };
+  const avisar = () => { for (const fn of ouvintes) fn(); };
+
+  // Remove da fila só a versão que foi enviada (se o item mudou durante o envio, fica).
+  async function tirarDaFila(enviados) {
+    const atual = await db.filaTodos();
+    const restantes = atual.filter((f) => {
+      const enviado = enviados.find((e) => chave(e.entidade, e.id) === chave(f.entidade, f.id));
+      return !(enviado && mesmaVersao(enviado, f));
+    });
+    await db.filaGravar(restantes);
+  }
+
+  async function enviarFila() {
+    const fila = await db.filaTodos();
+    let enviadas = 0;
+    for (let i = 0; i < fila.length; i += LOTE) {
+      const lote = fila.slice(i, i + LOTE).map(({ entidade, id, campos, base_rev, apagar }) => ({
+        entidade, id, campos, base_rev, apagar,
+      }));
+      const resposta = await chamar('./api/sync', { metodo: 'POST', corpo: { mudancas: lote } });
+      for (const r of resposta.rejeitados ?? []) {
+        emitir('estudos:rejeitado', { entidade: r.entidade, id: r.id, codigo: r.codigo, erro: r.erro });
+      }
+      await tirarDaFila(lote);
+      enviadas += lote.length;
+    }
+    return enviadas;
+  }
+
+  async function enviarPrints() {
+    let enviados = 0;
+    for (const p of await db.printsPendentesTodos()) {
+      const formulario = new FormData();
+      formulario.append('id', p.id);
+      formulario.append('assunto_id', p.assunto_id);
+      formulario.append('ordem', String(p.ordem));
+      formulario.append('arquivo', p.blob, `${p.id}.img`);
+      try {
+        await chamar('./api/prints', { metodo: 'POST', formulario });
+      } catch (e) {
+        if (!(e instanceof ErroApi) || !CODIGOS_PRINT_PERMANENTES.includes(e.status)) throw e;
+        await db.printPendenteApagar(p.id);
+        await db.apagarLocal('prints', p.id);
+        emitir('estudos:rejeitado', { entidade: 'prints', id: p.id, codigo: e.codigo, erro: e.message });
+        avisar();
+        continue;
+      }
+      await db.printPendenteApagar(p.id);
+      enviados++;
+    }
+    return enviados;
+  }
+
+  async function puxar() {
+    const desde = (await db.meta('rev')) ?? 0;
+    const resposta = await chamar(`./api/sync?desde=${desde}`);
+    const remotas = [];
+    for (const [entidade, linhas] of Object.entries(resposta.mudancas ?? {})) {
+      for (const linha of linhas) remotas.push({ ...linha, entidade });
+    }
+    const fila = await db.filaTodos();
+    const entidades = [...new Set(remotas.map((r) => r.entidade))];
+    const locais = new Map();
+    for (const e of entidades) {
+      locais.set(e, new Map((await db.todos(e)).map((l) => [l.id, l])));
+    }
+    const nova = aplicarMudancas(locais, remotas, fila);
+    for (const r of remotas) {
+      if (fila.some((f) => f.entidade === r.entidade && f.id === r.id)) continue;
+      const linha = nova.get(r.entidade)?.get(r.id);
+      if (linha) await db.gravarLocal(r.entidade, [linha]);
+      else await db.apagarLocal(r.entidade, r.id);
+    }
+    await db.meta('rev', resposta.rev_atual ?? desde);
+    return remotas.length;
+  }
+
+  async function executar() {
+    let enviadas = 0;
+    let recebidas = 0;
+    try {
+      enviadas = await enviarFila();
+      enviadas += await enviarPrints();
+      recebidas = await puxar();
+    } catch (e) {
+      if (e instanceof SemSessao) {
+        emitir('estudos:precisa-login', {});
+      } else if (!(e instanceof SemRede)) {
+        avisar();
+        throw e;
+      }
+    }
+    avisar();
+    return { enviadas, recebidas };
+  }
+
+  function sincronizar() {
+    if (!emCurso) {
+      emCurso = executar().finally(() => { emCurso = null; });
+    }
+    return emCurso;
+  }
+
+  async function salvar(entidade, campos) {
+    const { id: idInformado, ...dados } = campos;
+    const id = idInformado ?? uuid();
+    const anterior = await db.pegar(entidade, id);
+    const linha = { ...(anterior ?? {}), ...dados, id };
+    await db.gravarLocal(entidade, [linha]);
+    const base_rev = anterior?.rev ?? null;
+    const fila = await db.filaTodos();
+    await db.filaGravar(fundirFila(fila, { entidade, id, campos: dados, base_rev, apagar: false }));
+    avisar();
+    if (automatico) sincronizar().catch(() => {});
+    return linha;
+  }
+
+  async function apagar(entidade, id) {
+    const anterior = await db.pegar(entidade, id);
+    const base_rev = anterior?.rev ?? null;
+    const fila = await db.filaTodos();
+    await db.filaGravar(fundirFila(fila, { entidade, id, campos: {}, base_rev, apagar: true }));
+    await db.apagarLocal(entidade, id);
+    avisar();
+    if (automatico) sincronizar().catch(() => {});
+  }
+
+  async function enviarPrint(assuntoId, blob, ordem) {
+    const id = uuid();
+    await db.printPendenteGravar({ id, assunto_id: assuntoId, ordem, blob });
+    await db.gravarLocal('prints', [{ id, assunto_id: assuntoId, ordem, pendente: true }]);
+    avisar();
+    if (automatico) sincronizar().catch(() => {});
+    return id;
+  }
+
+  return {
+    salvar,
+    apagar,
+    enviarPrint,
+    sincronizar,
+    aoMudar(fn) {
+      ouvintes.add(fn);
+      return () => ouvintes.delete(fn);
+    },
+    emitir,
+  };
+}
+
+// Instância padrão usada pelas telas.
+const padrao = criarSync();
+
+export const salvar = (...args) => padrao.salvar(...args);
+export const apagar = (...args) => padrao.apagar(...args);
+export const enviarPrint = (...args) => padrao.enviarPrint(...args);
+export const sincronizar = () => padrao.sincronizar();
+export const aoMudar = (fn) => padrao.aoMudar(fn);
+
+// Liga os disparos: ao abrir, ao voltar ao app, ao ficar online e a cada 3 min com o app aberto.
+export function iniciarSincronizacao() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+  const aoVoltar = () => { if (document.visibilityState === 'visible') padrao.sincronizar().catch(() => {}); };
+  const aoConectar = () => padrao.sincronizar().catch(() => {});
+  document.addEventListener('visibilitychange', aoVoltar);
+  window.addEventListener('online', aoConectar);
+  const timer = setInterval(aoConectar, INTERVALO_MS);
+  aoConectar();
+  return () => {
+    document.removeEventListener('visibilitychange', aoVoltar);
+    window.removeEventListener('online', aoConectar);
+    clearInterval(timer);
+  };
+}
