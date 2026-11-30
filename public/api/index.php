@@ -7,6 +7,7 @@ require_once __DIR__ . '/../../app/bootstrap.php';
 require_once __DIR__ . '/../../app/Db.php';
 require_once __DIR__ . '/../../app/Auth.php';
 require_once __DIR__ . '/../../app/Roteador.php';
+require_once __DIR__ . '/../../app/Sync.php';
 
 const COOKIE_SESSAO = 'estudos_sessao';
 const VALIDADE_COOKIE_S = 365 * 24 * 60 * 60;
@@ -69,6 +70,20 @@ try {
         return [];
     }, true);
 
+    $r->rota('POST', 'sync', function (array $c) {
+        if (!isset($c['corpo']['mudancas']) || !is_array($c['corpo']['mudancas'])) {
+            throw new SyncErro('Envie a lista de mudanças.');
+        }
+        return (new Sync($c['db']))->enviar($c['corpo']['mudancas']);
+    }, true);
+    $r->rota('GET', 'sync', function (array $c) {
+        $desde = $c['get']['desde'] ?? '0';
+        if (!is_string($desde) || !ctype_digit($desde)) {
+            throw new SyncErro('Parâmetro desde inválido.');
+        }
+        return (new Sync($c['db']))->puxar((int) $desde);
+    }, true);
+
     $achado = $r->resolver($metodo, $caminho['rota']);
     if ($achado === null) {
         erro('Rota não encontrada.', 'nao_encontrado', 404);
@@ -76,7 +91,8 @@ try {
     exigirCabecalho($metodo, $_SERVER['HTTP_X_ESTUDOS'] ?? null);
 
     $token = $_COOKIE[COOKIE_SESSAO] ?? null;
-    $auth = new Auth(Db::conectar($config));
+    $db = Db::conectar($config);
+    $auth = new Auth($db);
     if ($achado['sessao']) {
         exigirSessao($auth, $token);
     }
@@ -84,15 +100,17 @@ try {
     $corpo = json_decode(file_get_contents('php://input') ?: '', true);
     $ctx = [
         'auth' => $auth,
+        'db' => $db,
+        'get' => $_GET,
         'token' => $token,
         'corpo' => is_array($corpo) ? $corpo : [],
         'ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', // só REMOTE_ADDR: X-Forwarded-For é ignorado
         'cookie' => fn(?string $t) => definirCookie($t, $base, $https),
     ];
     responder(['ok' => true] + ($achado['handler'])($ctx));
-} catch (HttpErro | AuthErro $e) {
+} catch (HttpErro | AuthErro | SyncErro $e) {
     erro($e->getMessage(), $e->codigo, $e->status);
 } catch (Throwable $e) {
-    error_log($e);
+    error_log((string) $e);
     erro('Erro interno. Tente de novo.', 'erro_interno', 500);
 }

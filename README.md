@@ -19,6 +19,8 @@ php -S localhost:8080 -t public tools/serve.php
 ```
 Requisições para `/api/*` vão para `public/api/index.php`; o restante é servido como estático.
 
+**Banco local sem MySQL (só desenvolvimento):** no `app/config.php`, defina `'DB_DRIVER' => 'sqlite'` e `'DB_ARQUIVO' => <caminho do arquivo>`. O arquivo é criado e recebe o schema na primeira conexão. O MySQL continua sendo o padrão.
+
 **Testes:**
 - PowerShell: `tools/testar.ps1` (roda `node --test tests/js/` e `php tests/php/rodar.php`).
 - Só PHP: `php tests/php/rodar.php`. Os arquivos `tests/php/*Teste.php` registram casos com `teste`, `igual`, `verdadeiro` e `lanca`, e o processo sai com código 1 se algo falhar.

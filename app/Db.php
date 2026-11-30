@@ -10,8 +10,26 @@ final class Db
         $this->pdo = $pdo;
     }
 
+    // DB_DRIVER => 'sqlite' + DB_ARQUIVO => caminho: só para desenvolvimento local, sem MySQL.
+    // Se o arquivo ainda não existe (ou está vazio), aplica o schema. MySQL continua o padrão.
     public static function conectar(array $config): Db
     {
+        if (($config['DB_DRIVER'] ?? 'mysql') === 'sqlite') {
+            $arquivo = $config['DB_ARQUIVO'] ?? '';
+            if ($arquivo === '') {
+                throw new RuntimeException('DB_ARQUIVO é obrigatório com DB_DRIVER sqlite.');
+            }
+            $novo = !is_file($arquivo) || filesize($arquivo) === 0;
+            $pdo = new PDO('sqlite:' . $arquivo, null, null, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ]);
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            if ($novo) {
+                self::aplicarSchema($pdo, file_get_contents(__DIR__ . '/schema.sql'));
+            }
+            return new Db($pdo);
+        }
         $b = $config['banco'];
         $dsn = "mysql:host={$b['host']};dbname={$b['nome']};charset=utf8mb4";
         $pdo = new PDO($dsn, $b['usuario'], $b['senha'], [
@@ -59,7 +77,11 @@ final class Db
     {
         $this->pdo->exec('UPDATE contador SET valor = valor + 1 WHERE id = 1');
         $st = $this->pdo->query('SELECT valor FROM contador WHERE id = 1');
-        return (int) $st->fetchColumn();
+        $valor = $st->fetchColumn();
+        if ($valor === false) {
+            throw new RuntimeException('Contador de revisões ausente (tabela contador sem linha id = 1).');
+        }
+        return (int) $valor;
     }
 
     // Aplica o schema comando a comando. Remove comentários "--" de linha e divide por ";".
