@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estudo — protótipo visual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body data-tela="inicio">
+<div class="app">
+  <nav class="trilho">
+    <div class="marca">estud<span>o</span></div>
+    <button class="aba ativa" data-ir="inicio">Início</button>
+    <button class="aba" data-ir="revisao">Revisar hoje <span class="qtd">12</span></button>
+    <button class="aba" data-ir="bau">Baú</button>
+    <div class="sep"></div>
+    <button class="aba" data-ir="materia" style="--c:var(--prog)"><span class="pino"></span>Programação</button>
+    <button class="aba" data-ir="materia" style="--c:var(--prosp)"><span class="pino"></span>Prospecção</button>
+    <button class="aba" data-ir="materia" style="--c:var(--ing)"><span class="pino"></span>Inglês</button>
+    <button class="busca-atalho" data-busca>⌕ Buscar em tudo <kbd>Ctrl K</kbd></button>
+  </nav>
+
+  <main>
+    <section class="tela" id="inicio">
+      <p class="oi">Domingo, 30 de novembro</p>
+      <h1 class="titulo">Boa tarde. Bora fechar o dia com uma revisão?</h1>
+      <div class="grade-inicio">
+        <div class="baralho">
+          <h2>12 cards para revisar</h2>
+          <p>Gerados das suas notas e prints de CSS, objeções de preço e phrasal verbs.</p>
+          <button class="btn" data-ir="revisao">Começar revisão</button>
+          <div class="contagem"><div><b>5</b>Programação</div><div><b>4</b>Prospecção</div><div><b>3</b>Inglês</div></div>
+          <div class="cartas">
+            <div class="carta"><small>Inglês</small><b>get over</b></div>
+            <div class="carta"><small>Prospecção</small><b>"Tá caro." O que responder?</b></div>
+            <div class="carta"><small>Programação</small><b>:hover ou :focus-visible?</b></div>
+          </div>
+        </div>
+        <div class="sequencia">
+          <h3>Sequência de estudos</h3>
+          <div class="fogo">7 dias</div>
+          <p class="oi">Seu recorde é 11. Mais 4 e você bate.</p>
+          <div class="semana"><i class="ok">S</i><i class="ok">T</i><i class="ok">Q</i><i class="ok">Q</i><i class="ok">S</i><i class="ok">S</i><i class="hoje">D</i></div>
+        </div>
+      </div>
+      <div class="bloco-t"><h3>Suas matérias</h3></div>
+      <div class="materias">
+        <div class="mat" style="--c:var(--prog)"><h4>Programação</h4><p>14 assuntos, 63 prints</p><div class="barra"><span style="width:72%"></span></div><div class="ult">Último: Pseudo-classes no CSS</div></div>
+        <div class="mat" style="--c:var(--prosp)"><h4>Prospecção</h4><p>8 assuntos, 21 prints</p><div class="barra"><span style="width:48%"></span></div><div class="ult">Último: Objeções de preço</div></div>
+        <div class="mat" style="--c:var(--ing)"><h4>Inglês</h4><p>11 assuntos, 30 prints</p><div class="barra"><span style="width:60%"></span></div><div class="ult">Último: Phrasal verbs com GET</div></div>
+      </div>
+      <div class="bloco-t"><h3>Guardado recentemente no Baú</h3><a data-ir="bau">Abrir Baú</a></div>
+      <div class="materias">
+        <div class="item"><div class="tipo">Vídeo para depois</div><h4>Flexbox em 20 minutos</h4><div class="dom">youtube.com</div></div>
+        <div class="item"><div class="tipo">Livro para ler</div><h4>Receita Previsível</h4><div class="dom">Aaron Ross</div></div>
+        <div class="item"><div class="tipo">Link</div><h4>Cambridge Dictionary</h4><div class="dom">dictionary.cambridge.org</div></div>
+      </div>
+    </section>
+    <section class="tela" id="materia">
+      <div class="cab-mat">
+        <div><p class="oi">Matéria</p><h1 class="titulo">Programação</h1></div>
+        <div class="acoes"><button class="btn-sec">Novo assunto</button><button class="btn">Gerar revisão</button></div>
+      </div>
+
+      <article class="assunto" id="a1">
+        <div>
+          <h3>Pseudo-classes no CSS</h3>
+          <div class="etq"><span>#css</span><span>#seletores</span><span>#devclub</span></div>
+          <div class="nota"><code>:hover</code> reage ao mouse. <code>:focus-visible</code> só aparece quando a pessoa navega pelo teclado, então dá para tirar o contorno do clique sem prejudicar a acessibilidade.</div>
+          <div class="nota"><code>:nth-child(2n)</code> pega os pares. Usei para zebrar a tabela do projeto.</div>
+          <p class="mais-notas">+ 2 notas</p>
+        </div>
+        <div class="pilha" data-pilha>
+          <div class="shot"><div class="tela-int cod"><span class="p">a</span>:<span class="k">hover</span> {<br>&nbsp; color: <span class="s">#4fd1c5</span>;<br>}<br><span class="p">button</span>:<span class="k">focus-visible</span> {<br>&nbsp; outline: <span class="s">2px solid</span>;<br>}<br><span class="c">/* só no teclado */</span></div></div>
+          <div class="shot"><div class="tela-int navegador"><div class="barra-n"></div><b>MDN</b> — :nth-child()<br>The :nth-child() CSS pseudo-class matches elements based on the indexes of the elements in the child list of their parents.</div></div>
+          <div class="shot"><div class="tela-int cod"><span class="p">tr</span>:<span class="k">nth-child</span>(<span class="s">2n</span>) {<br>&nbsp; background: <span class="s">#f4f4ff</span>;<br>}<br><span class="p">li</span>:<span class="k">first-child</span> {<br>&nbsp; font-weight: <span class="s">700</span>;<br>}</div></div>
+          <div class="shot"><div class="tela-int cod"><span class="p">input</span>:<span class="k">invalid</span> {<br>&nbsp; border-color: <span class="s">red</span>;<br>}<br><span class="c">/* aula 14 */</span></div></div>
+          <span class="contador">6 prints</span>
+          <span class="dica">Clique para espalhar</span>
+        </div>
+      </article>
+
+      <article class="assunto">
+        <div>
+          <h3>Arrays em JavaScript</h3>
+          <div class="etq"><span>#javascript</span><span>#métodos</span></div>
+          <div class="nota"><code>map</code> devolve um array novo do mesmo tamanho. <code>filter</code> pode devolver menor. Nenhum dos dois mexe no original.</div>
+          <p class="mais-notas">+ 4 notas</p>
+        </div>
+        <div class="pilha" data-pilha>
+          <div class="shot"><div class="tela-int cod"><span class="k">const</span> dobro = nums.<span class="p">map</span>(n =&gt; n * <span class="s">2</span>)<br><span class="k">const</span> pares = nums.<span class="p">filter</span>(n =&gt; n % <span class="s">2</span> === <span class="s">0</span>)</div></div>
+          <div class="shot"><div class="tela-int cod"><span class="c">// reduce soma tudo</span><br>nums.<span class="p">reduce</span>((a, n) =&gt; a + n, <span class="s">0</span>)</div></div>
+          <div class="shot"><div class="tela-int cod"><span class="k">const</span> total = carrinho<br>&nbsp; .<span class="p">map</span>(i =&gt; i.preco)<br>&nbsp; .<span class="p">reduce</span>((a, b) =&gt; a + b)</div></div>
+          <span class="contador">3 prints</span>
+          <span class="dica">Clique para espalhar</span>
+        </div>
+      </article>
+    </section>
+    <section class="tela" id="bau">
+      <p class="oi">Tudo que você achou por aí e não quer perder</p>
+      <h1 class="titulo">Baú</h1>
+      <div class="guardar"><input value="" placeholder="Cole um link ou escreva uma dica, um livro, um vídeo…"><button class="btn">Guardar</button></div>
+      <div class="filtros">
+        <button class="on">Tudo <em>48</em></button><button>Links <em>21</em></button><button>Vídeos <em>11</em></button>
+        <button>Livros <em>6</em></button><button>Dicas <em>10</em></button>
+      </div>
+      <div class="grade-bau">
+        <div class="item video" style="--t1:#ff6b8b;--t2:#7b2ff7"><div class="thumb"><span class="play">▶</span><span class="dur">19:42</span></div><div class="tipo">Vídeo para depois</div><h4>Flexbox em 20 minutos, do zero</h4><div class="dom">youtube.com</div><span class="materia-tag" style="--c:var(--prog)">Programação</span></div>
+        <div class="item dica-item"><div class="tipo">Dica</div><p>Nunca mandar preço no primeiro contato. Primeiro entender a dor, depois apresentar valor.</p><span class="materia-tag" style="--c:#b07a00">Prospecção</span></div>
+        <div class="item"><span class="fav" style="background:#1d6fe0">C</span><div class="tipo">Link</div><h4>Cambridge Dictionary — pronúncia com áudio</h4><div class="dom">dictionary.cambridge.org</div><span class="materia-tag" style="--c:var(--ing)">Inglês</span></div>
+        <div class="item livro"><div class="capa" style="--cc:#d0452f">Receita Previsível</div><div><div class="tipo">Livro para ler</div><h4>Receita Previsível</h4><div class="dom">Aaron Ross</div><div class="estado">Lendo, página 84</div></div></div>
+        <div class="item"><span class="fav" style="background:#111">G</span><div class="tipo">Link</div><h4>Learn Git Branching — exercícios interativos</h4><div class="dom">learngitbranching.js.org</div><span class="materia-tag" style="--c:var(--prog)">Programação</span></div>
+        <div class="item video" style="--t1:#f5a524;--t2:#c0392b"><div class="thumb"><span class="play">▶</span><span class="dur">41:08</span></div><div class="tipo">Vídeo para depois</div><h4>Cold call ao vivo: 10 ligações reais</h4><div class="dom">youtube.com</div><span class="materia-tag" style="--c:var(--prosp)">Prospecção</span></div>
+        <div class="item livro"><div class="capa" style="--cc:#2b6cb0">Clean Code</div><div><div class="tipo">Livro para ler</div><h4>Código Limpo</h4><div class="dom">Robert C. Martin</div><div class="estado">Quero ler</div></div></div>
+        <div class="item dica-item" style="transform:rotate(1deg)"><div class="tipo">Dica</div><p>Assistir série em inglês com legenda em inglês, nunca em português.</p><span class="materia-tag" style="--c:#c2185b">Inglês</span></div>
+        <div class="item"><span class="fav" style="background:#e34c26">M</span><div class="tipo">Link</div><h4>MDN — Referência de CSS</h4><div class="dom">developer.mozilla.org</div></div>
+      </div>
+    </section>
+    <section class="tela" id="revisao">
+      <div class="rev-topo"><span class="oi">4 de 12</span><div class="prog-rev"><span></span></div><span class="oi">≈ 6 min</span></div>
+      <div class="palco">
+        <div class="flash" id="flash">
+          <div class="face frente"><small>Programação, Pseudo-classes no CSS</small><h2>Qual a diferença entre <u>:hover</u> e <u>:focus-visible</u>?</h2><div class="vire">Toque para virar</div></div>
+          <div class="face verso"><small>Resposta</small><p><b>:hover</b> reage ao mouse passando por cima. <b>:focus-visible</b> só aparece quando o foco vem do teclado, então dá para esconder o contorno do clique sem perder acessibilidade.</p><div class="vire">Como você foi?</div></div>
+        </div>
+      </div>
+      <div class="respostas">
+        <button class="errei">Errei<span>volta amanhã</span></button>
+        <button class="dificil">Difícil<span>em 3 dias</span></button>
+        <button class="acertei">Acertei<span>em 1 semana</span></button>
+      </div>
+      <p class="origem">Card criado pela IA a partir de 2 notas e 1 print deste assunto</p>
+    </section>
+  </main>
+</div>
+
+<nav class="barra-cel">
+  <button class="on" data-ir="inicio"><span class="ico">⌂</span>Início</button>
+  <button data-ir="materia"><span class="ico">▤</span>Matérias</button>
+  <button class="lupa" data-busca>⌕</button>
+  <button data-ir="bau"><span class="ico">◈</span>Baú</button>
+  <button data-ir="revisao"><span class="ico">↻</span>Revisar</button>
+</nav>
+
+<div class="veu" id="veu">
+  <div class="caixa">
+    <input value="objeção preço" aria-label="Buscar">
+    <div class="grupo"><h5>Notas</h5>
+      <div class="res sel"><div><b>Objeções de <mark>preço</mark></b><small>Prospecção: "Quando o cliente diz que tá caro, pergunte: caro comparado a quê?"</small></div></div>
+    </div>
+    <div class="grupo"><h5>Texto dentro das prints</h5>
+      <div class="res"><div class="mini shot"><div class="tela-int chat"><p>tá caro</p><p class="eu">entendo!</p></div></div><div><b>Print 3 de 5 em Script de fechamento</b><small>"…a <mark>objeção</mark> de <mark>preço</mark> quase sempre é falta de valor…"</small></div></div>
+    </div>
+    <div class="grupo"><h5>Baú</h5>
+      <div class="res"><div><b>Como contornar <mark>objeções</mark> em vendas B2B</b><small>Link, hubspot.com</small></div></div>
+    </div>
+  </div>
+</div>
+<script src="telas.js"></script>
+</body>
+</html>

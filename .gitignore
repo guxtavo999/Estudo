@@ -1,0 +1,6 @@
+mockups/prints/
+node_modules/
+.superpowers/
+app/config.php
+public/api/caminho.php
+app/dados/
