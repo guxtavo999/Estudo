@@ -15,6 +15,7 @@ require_once __DIR__ . '/Ia/Transcricao.php';
 require_once __DIR__ . '/Ia/Roteador.php';
 require_once __DIR__ . '/Ia/Groq.php';
 require_once __DIR__ . '/Ia/Gemini.php';
+require_once __DIR__ . '/Ia/Fabrica.php';
 
 const CRON_SEGUNDOS = 50;
 
@@ -35,11 +36,8 @@ if (empty($config['GROQ_KEY'])) {
 }
 
 $db = Db::conectar($config);
-$groq = new Ia\Groq($config['GROQ_KEY'], $config['GROQ_MODELO'] ?? 'qwen/qwen3.8-27b');
-$gemini = empty($config['GEMINI_KEY'])
-    ? null
-    : new Ia\Gemini($config['GEMINI_KEY'], $config['GEMINI_MODELO'] ?? 'gemini-2.5-flash');
-$roteador = new Ia\Roteador($db, $groq, $gemini, (int) ($config['IA_LIMITE_DIA'] ?? 900), (int) ($config['IA_TOKENS_MIN'] ?? 6000));
+$roteador = Ia\Fabrica::roteador($config, $db);
+$gemini = Ia\Fabrica::gemini($config);
 $pastaPrints = $config['PASTA_PRINTS'] ?? $dados . '/prints';
 
 $transcricao = new Ia\Transcricao($db, $roteador, $pastaPrints, (int) ($config['IA_TOKENS_MIN'] ?? 6000), null, null, $gemini !== null);
