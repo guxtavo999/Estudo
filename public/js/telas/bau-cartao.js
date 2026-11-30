@@ -137,7 +137,7 @@ function edicao(item, materias, aoMudar, aoApagar) {
   campos.push(el('label', {}, ['Matéria', materia]));
 
   const nota = el('textarea', { rows: '2', maxlength: '2000', 'aria-label': item.tipo === 'dica' ? 'Texto da dica' : 'Nota' }, []);
-  nota.value = item.tipo === 'dica' ? '' : (item.nota ?? '');
+  nota.value = item.nota ?? ''; // dica guarda o próprio texto em nota: editar parte do texto atual
   nota.addEventListener('change', () => aoMudar({ nota: nota.value.trim() || null }));
   campos.push(el('label', {}, [item.tipo === 'dica' ? 'Texto da dica' : 'Nota', nota]));
 

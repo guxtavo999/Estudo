@@ -14,49 +14,108 @@ final class Links
     private const PORTAS = [80, 443];
     private const TITULO_MAX = 300;
 
-    /** @var callable(string): array{status:int, corpo:string, location?:string} */
+    // Forma numérica sem ser IP válido (2130706433, 0x7f000001, 0177.0.0.1): recusada.
+    private const FORMA_NUMERICA = '/^(0x[0-9a-f]*|[0-9]+)(\.(0x[0-9a-f]*|[0-9]+))*\.?$/i';
+
+    /** @var callable(string, string): array{status:int, corpo:string, location?:string} */
     private $buscarHttp;
+    /** @var callable(string): string[] */
+    private $resolver;
 
-    public function __construct(?callable $buscarHttp = null)
+    // buscarHttp(url, ip): ip já validado, fixado na conexão. resolver(host): endereços do host.
+    public function __construct(?callable $buscarHttp = null, ?callable $resolver = null)
     {
-        $this->buscarHttp = $buscarHttp ?? fn(string $url): array => self::buscarPadrao($url);
+        $this->buscarHttp = $buscarHttp ?? fn(string $url, string $ip): array => self::buscarPadrao($url, $ip);
+        $this->resolver = $resolver ?? fn(string $host): array => self::resolverPadrao($host);
     }
 
-    // Só http/https, porta 80/443 e host que resolve somente para IPs públicos.
-    public static function enderecoPermitido(string $url): bool
+    // Só http/https, sem usuário e senha, porta 80/443 e host que resolve somente para IPs públicos.
+    public static function enderecoPermitido(string $url, ?callable $resolver = null): bool
     {
-        return self::ipPermitido($url) !== null;
+        return self::ipPermitido($url, $resolver) !== null;
     }
 
-    // Devolve o primeiro IP do host (todos precisam ser públicos) ou null.
-    private static function ipPermitido(string $url): ?string
+    // Devolve o primeiro IP do host (todos os endereços precisam ser públicos) ou null.
+    private static function ipPermitido(string $url, ?callable $resolver = null): ?string
     {
         $partes = parse_url($url);
         if ($partes === false || !isset($partes['scheme'], $partes['host'])) {
             return null;
         }
-        if (!in_array(strtolower($partes['scheme']), ['http', 'https'], true)) {
+        if (isset($partes['user']) || isset($partes['pass'])) {
             return null;
         }
-        $porta = $partes['port'] ?? (strtolower($partes['scheme']) === 'https' ? 443 : 80);
+        $esquema = strtolower($partes['scheme']);
+        if (!in_array($esquema, ['http', 'https'], true)) {
+            return null;
+        }
+        $porta = $partes['port'] ?? ($esquema === 'https' ? 443 : 80);
         if (!in_array($porta, self::PORTAS, true)) {
             return null;
         }
         $host = trim($partes['host'], '[]');
-        $filtro = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
         if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            return filter_var($host, FILTER_VALIDATE_IP, FILTER_VALIDATE_IP | $filtro) !== false ? $host : null;
+            return self::ipPublico($host) ? $host : null;
         }
-        $ips = gethostbynamel($host);
-        if ($ips === false || $ips === []) {
+        if (preg_match(self::FORMA_NUMERICA, $host)) {
+            return null;
+        }
+        $ips = ($resolver ?? fn(string $h): array => self::resolverPadrao($h))($host);
+        if (!is_array($ips) || $ips === []) {
             return null;
         }
         foreach ($ips as $ip) {
-            if (filter_var($ip, FILTER_VALIDATE_IP, $filtro) === false) {
+            if (!is_string($ip) || !self::ipPublico($ip)) {
                 return null;
             }
         }
         return $ips[0];
+    }
+
+    // IPv4 e IPv6 de um host: A via gethostbynamel, AAAA via dns_get_record quando disponível.
+    private static function resolverPadrao(string $host): array
+    {
+        $ips = @gethostbynamel($host) ?: [];
+        $registros = @dns_get_record($host, DNS_AAAA);
+        if (is_array($registros)) {
+            foreach ($registros as $registro) {
+                if (isset($registro['ipv6'])) {
+                    $ips[] = $registro['ipv6'];
+                }
+            }
+        }
+        return $ips;
+    }
+
+    // Endereço público? Recusa loopback, não especificado, privado, link-local, reservado
+    // e IPv4 embutido em IPv6 (mapeado ::ffff:, NAT64 64:ff9b::).
+    private static function ipPublico(string $ip): bool
+    {
+        if (!str_contains($ip, ':')) {
+            return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+        $bin = @inet_pton($ip);
+        if ($bin === false || strlen($bin) !== 16) {
+            return false;
+        }
+        if (substr($bin, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+            return self::ipPublico(inet_ntop(substr($bin, 12)));
+        }
+        if (substr($bin, 0, 12) === "\x00\x64\xff\x9b" . str_repeat("\0", 8)) {
+            return self::ipPublico(inet_ntop(substr($bin, 12)));
+        }
+        if ($bin === str_repeat("\0", 16) || $bin === str_repeat("\0", 15) . "\x01") {
+            return false; // :: e ::1
+        }
+        $b0 = ord($bin[0]);
+        $b1 = ord($bin[1]);
+        if (($b0 & 0xfe) === 0xfc) {
+            return false; // fc00::/7 (locais únicos)
+        }
+        if ($b0 === 0xfe && ($b1 & 0xc0) === 0x80) {
+            return false; // fe80::/10 (link-local)
+        }
+        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
     // Título e imagem de uma página. Falha de rede devolve só o site; endereço recusado lança HttpErro.
@@ -68,30 +127,42 @@ final class Links
         if ($this->ehYoutube($host)) {
             return $this->oembedYoutube($url);
         }
-        if (!self::enderecoPermitido($url)) {
+        $ip = self::ipPermitido($url, $this->resolver);
+        if ($ip === null) {
             throw new HttpErro('Endereço não permitido para buscar informações.', 'url_nao_permitida', 400);
         }
 
         $atual = $url;
         for ($redir = 0; ; $redir++) {
-            $resposta = ($this->buscarHttp)($atual);
+            try {
+                $resposta = ($this->buscarHttp)($atual, $ip);
+            } catch (RuntimeException $e) {
+                error_log("links/meta: falha ao buscar $atual: " . $e->getMessage());
+                return self::semMetadados($host);
+            }
             $status = (int) $resposta['status'];
             if ($status >= 300 && $status < 400 && isset($resposta['location'])) {
                 if ($redir >= self::MAX_REDIRECIONAMENTOS) {
                     throw new HttpErro('Muitos redirecionamentos.', 'redirecionamentos', 400);
                 }
                 $destino = self::absoluta($resposta['location'], $atual);
-                if ($destino === null || !self::enderecoPermitido($destino)) {
+                $ip = $destino === null ? null : self::ipPermitido($destino, $this->resolver);
+                if ($ip === null) {
                     throw new HttpErro('Endereço não permitido para buscar informações.', 'url_nao_permitida', 400);
                 }
                 $atual = $destino;
                 continue;
             }
             if ($status !== 200) {
-                return ['titulo' => null, 'imagem' => null, 'site' => $host];
+                return self::semMetadados($host);
             }
             return $this->extrairHtml((string) $resposta['corpo'], $atual, $host);
         }
+    }
+
+    private static function semMetadados(string $host): array
+    {
+        return ['titulo' => null, 'imagem' => null, 'site' => $host];
     }
 
     private function ehYoutube(string $host): bool
@@ -104,9 +175,14 @@ final class Links
     {
         $api = 'https://www.youtube.com/oembed?url=' . rawurlencode($url) . '&format=json';
         $meta = ['titulo' => null, 'imagem' => null, 'site' => 'YouTube'];
+        $ip = self::ipPermitido($api, $this->resolver);
+        if ($ip === null) {
+            return $meta;
+        }
         try {
-            $resposta = ($this->buscarHttp)($api);
-        } catch (RuntimeException) {
+            $resposta = ($this->buscarHttp)($api, $ip);
+        } catch (RuntimeException $e) {
+            error_log('links/meta: falha no oEmbed: ' . $e->getMessage());
             return $meta;
         }
         if ((int) $resposta['status'] !== 200) {
@@ -208,12 +284,16 @@ final class Links
     }
 
     // Busca real: IP já validado é fixado na conexão; sem redirecionamento automático.
-    private static function buscarPadrao(string $url): array
+    // Formato do CURLOPT_RESOLVE: host:porta:endereço, com colchetes em endereços IPv6.
+    private static function pinagem(string $host, int $porta, string $ip): string
     {
-        $ip = self::ipPermitido($url);
-        if ($ip === null) {
-            throw new RuntimeException('Endereço não permitido.');
-        }
+        $hostCurl = str_contains($host, ':') ? "[$host]" : $host;
+        $ipCurl = str_contains($ip, ':') ? "[$ip]" : $ip;
+        return "$hostCurl:$porta:$ipCurl";
+    }
+
+    private static function buscarPadrao(string $url, string $ip): array
+    {
         $partes = parse_url($url);
         $porta = $partes['port'] ?? (strtolower($partes['scheme']) === 'https' ? 443 : 80);
         $corpo = '';
@@ -228,7 +308,9 @@ final class Links
         curl_setopt_array($ch, $opcoesTls + [
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            CURLOPT_RESOLVE => [$partes['host'] . ':' . $porta . ':' . $ip],
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_RESOLVE => [self::pinagem($partes['host'], $porta, $ip)],
             CURLOPT_TIMEOUT => self::TEMPO_LIMITE_S,
             CURLOPT_CONNECTTIMEOUT => self::TEMPO_LIMITE_S,
             CURLOPT_RETURNTRANSFER => true,

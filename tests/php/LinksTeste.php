@@ -6,12 +6,18 @@ require_once __DIR__ . '/../../app/Links.php';
 // Busca falsa: devolve respostas prontas sem tocar na rede.
 function buscaFalsa(array $respostas): callable
 {
-    return function (string $url) use ($respostas): array {
+    return function (string $url, ?string $ip = null) use ($respostas): array {
         if (!isset($respostas[$url])) {
             throw new RuntimeException("URL inesperada na busca falsa: $url");
         }
         return $respostas[$url];
     };
+}
+
+// Resolvedor falso: host -> endereços. Host fora do mapa não resolve (nada de DNS nos testes).
+function resolvedorFalso(array $mapa): callable
+{
+    return fn(string $host): array => $mapa[$host] ?? [];
 }
 
 const LINKS_PAGINA = 'https://93.184.216.34/artigo';
@@ -56,7 +62,10 @@ teste('metadados devolve imagem og:image absoluta e recusa relativa invalida', f
 teste('metadados usa oEmbed para links do YouTube', function () {
     $oembed = 'https://www.youtube.com/oembed?url=' . rawurlencode('https://youtu.be/abc123') . '&format=json';
     $json = json_encode(['title' => 'Flexbox em 20 minutos', 'thumbnail_url' => 'https://i.ytimg.com/vi/abc123/hqdefault.jpg']);
-    $links = new Links(buscaFalsa([$oembed => ['status' => 200, 'corpo' => $json]]));
+    $links = new Links(
+        buscaFalsa([$oembed => ['status' => 200, 'corpo' => $json]]),
+        resolvedorFalso(['www.youtube.com' => ['142.250.0.1']]),
+    );
     $meta = $links->metadados('https://youtu.be/abc123');
     igual('Flexbox em 20 minutos', $meta['titulo']);
     igual('https://i.ytimg.com/vi/abc123/hqdefault.jpg', $meta['imagem']);
@@ -86,4 +95,60 @@ teste('metadados segue no maximo 3 redirecionamentos', function () {
 teste('metadados recusa url fora de http e https', function () {
     $links = new Links(buscaFalsa([]));
     lanca(HttpErro::class, fn() => $links->metadados('file:///etc/passwd'));
+});
+
+teste('enderecoPermitido recusa IPv6 de loopback, nao especificado, link-local e mapeado', function () {
+    foreach (['http://[::1]/', 'http://[::]/', 'http://[::ffff:127.0.0.1]/', 'http://[fe80::1]/', 'https://[fd00::1]/', 'https://[::ffff:10.0.0.5]/'] as $url) {
+        igual(false, Links::enderecoPermitido($url), "deveria recusar $url");
+    }
+});
+
+teste('enderecoPermitido recusa host cujo registro AAAA e privado', function () {
+    $resolver = resolvedorFalso(['dual.teste.invalid' => ['2606:4700:4700::1111', 'fd00::1']]);
+    igual(false, Links::enderecoPermitido('https://dual.teste.invalid/', $resolver), 'um endereço privado basta para recusar');
+});
+
+teste('enderecoPermitido aceita host so com enderecos publicos (A e AAAA)', function () {
+    $resolver = resolvedorFalso(['publico.teste.invalid' => ['93.184.216.34', '2606:4700:4700::1111']]);
+    verdadeiro(Links::enderecoPermitido('https://publico.teste.invalid/', $resolver), 'deveria permitir');
+});
+
+teste('enderecoPermitido recusa usuario e senha na URL', function () {
+    igual(false, Links::enderecoPermitido('https://user:senha@93.184.216.34/'), 'userinfo');
+});
+
+teste('enderecoPermitido recusa IPv4 em forma numerica ou hexadecimal', function () {
+    foreach (['http://2130706433', 'http://0x7f000001', 'http://0177.0.0.1'] as $url) {
+        igual(false, Links::enderecoPermitido($url), "deveria recusar $url");
+    }
+});
+
+teste('metadados recusa redirecionamento relativo para 127.0.0.1 com lancamento de HttpErro', function () {
+    $links = new Links(buscaFalsa([
+        LINKS_PAGINA => ['status' => 302, 'corpo' => '', 'location' => '//127.0.0.1/x'],
+    ]));
+    lanca(HttpErro::class, fn() => $links->metadados(LINKS_PAGINA));
+});
+
+teste('metadados: excecao da busca em um salto de redirecionamento vira nulos, nao erro', function () {
+    $links = new Links(function (string $url, ?string $ip = null): array {
+        if ($url === LINKS_PAGINA) {
+            return ['status' => 302, 'corpo' => '', 'location' => 'https://93.184.216.34/outro'];
+        }
+        throw new RuntimeException('falha de rede simulada');
+    });
+    $meta = $links->metadados(LINKS_PAGINA);
+    igual(null, $meta['titulo']);
+    igual(null, $meta['imagem']);
+    igual('93.184.216.34', $meta['site']);
+});
+
+teste('metadados: a busca recebe o IP ja validado para fixar a conexao', function () {
+    $ipRecebido = null;
+    $links = new Links(function (string $url, ?string $ip = null) use (&$ipRecebido): array {
+        $ipRecebido = $ip;
+        return ['status' => 200, 'corpo' => '<title>X</title>'];
+    }, resolvedorFalso(['pagina.teste.invalid' => ['93.184.216.34']]));
+    $links->metadados('https://pagina.teste.invalid/');
+    igual('93.184.216.34', $ipRecebido, 'IP pinado');
 });

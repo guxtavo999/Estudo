@@ -29,6 +29,19 @@
   color: var(--papel);
 }
 
+/* O campo não tem contorno próprio: o foco aparece na barra inteira. */
+.guardar:focus-within {
+  box-shadow: 0 0 0 3px var(--prog), 0 0 0 9px #4fd1c533;
+}
+
+.guardar input:focus-visible {
+  outline: none;
+}
+
+.campo-autor[hidden] {
+  display: none !important;
+}
+
 .guardar-tipo {
   display: flex;
   flex-wrap: wrap;
