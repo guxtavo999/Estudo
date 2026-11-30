@@ -1,0 +1,177 @@
+/* Tokens e base do app. Vêm do protótipo (mockups/estilo.css): mesmas cores, raios e fontes. */
+:root {
+  --noite: #15173a;
+  --mesa: #1d2052;
+  --mesa2: #262a66;
+  --linha: #363b80;
+  --papel: #f3f1ff;
+  --tinta: #1b1d3f;
+  --suave: #a9acdc;
+  --prog: #4fd1c5;
+  --prosp: #f5a524;
+  --ing: #ff6b8b;
+  --errei: #ffb3c2;
+  --dificil: #ffd98a;
+  --acertei: #9ef0e6;
+  --erro: #ff6b8b;
+  --r-s: 6px;
+  --r-m: 14px;
+  --r-l: 22px;
+  --toque: 44px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100vh;
+  background-color: var(--noite);
+  background-image:
+    radial-gradient(circle at 80% -10%, #2b2f7a 0, transparent 55%),
+    radial-gradient(circle at -10% 110%, #2a1f5c 0, transparent 50%);
+  color: var(--papel);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: "Bricolage Grotesque", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+a {
+  color: inherit;
+}
+
+/* Foco visível em tudo que recebe teclado. */
+:focus-visible {
+  outline: 3px solid var(--prosp);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Botões: o da forma "carta" do protótipo (claro, com sombra de 'tecla'). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--toque);
+  background: var(--papel);
+  color: var(--tinta);
+  padding: 13px 22px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 15px;
+  box-shadow: 0 6px 0 #9b9ed6;
+  text-decoration: none;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #9b9ed6;
+}
+
+.btn-sec {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--toque);
+  background: var(--mesa2);
+  color: var(--papel);
+  padding: 11px 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.btn[disabled],
+.btn-sec[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Aviso flutuante (ui/aviso.js). */
+#avisos {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + var(--safe-bottom));
+  transform: translateX(-50%);
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+  z-index: 100;
+  pointer-events: none;
+}
+
+.aviso {
+  pointer-events: auto;
+  background: var(--papel);
+  color: var(--tinta);
+  border-radius: var(--r-m);
+  padding: 13px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 18px 40px -12px #000a;
+  border-left: 6px solid var(--prog);
+  animation: entrar 0.25s ease-out both;
+}
+
+.aviso.erro {
+  border-left-color: var(--erro);
+}
+
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

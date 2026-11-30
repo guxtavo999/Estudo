@@ -1,0 +1,90 @@
+// Service worker do app. Para publicar uma atualização: aumente CACHE_VERSION.
+// Shell do app: cache com a lista ASSETS (tests/js/assets.test.js confere que ela está completa).
+// Prints (api/prints/<id>/arquivo): cache-first, só respostas ok. Demais chamadas à API: sempre rede.
+const CACHE_VERSION = 'v1';
+const CACHE = `estudo-${CACHE_VERSION}`;
+const CACHE_PRINTS = 'estudo-prints-v1';
+const ASSETS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './css/base.css',
+  './css/telas.css',
+  './js/app.js',
+  './js/dados/api.js',
+  './js/dados/db.js',
+  './js/dados/sync.js',
+  './js/logica/agenda.js',
+  './js/logica/bau-detectar.js',
+  './js/logica/busca.js',
+  './js/logica/marcacao.js',
+  './js/logica/sequencia.js',
+  './js/logica/uuid.js',
+  './js/telas/assunto.js',
+  './js/telas/bau.js',
+  './js/telas/busca.js',
+  './js/telas/inicio-dados.js',
+  './js/telas/inicio.js',
+  './js/telas/login.js',
+  './js/telas/materia.js',
+  './js/telas/revisao.js',
+  './js/ui/aviso.js',
+  './js/ui/conta.js',
+  './js/ui/dom.js',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+];
+
+// Caminho termina em /api/prints/<id>/arquivo (funciona em subpasta também).
+const PRINT_ARQUIVO = /\/api\/prints\/[^/]+\/arquivo$/;
+const PRINT_ARQUIVO_OK = (caminho) => PRINT_ARQUIVO.test(caminho);
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  const manter = new Set([CACHE, CACHE_PRINTS]);
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('estudo-') && !manter.has(k)).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+
+  if (PRINT_ARQUIVO_OK(url.pathname)) {
+    event.respondWith(cacheSoPrint(req));
+    return;
+  }
+  // Demais chamadas à API não passam pelo cache: sem respondWith, o navegador segue normal.
+  if (url.pathname.includes('/api/')) return;
+
+  event.respondWith(
+    caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((hit) => {
+      if (hit) return hit;
+      return fetch(req).catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
+    }),
+  );
+});
+
+async function cacheSoPrint(req) {
+  const cache = await caches.open(CACHE_PRINTS);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const resposta = await fetch(req);
+  if (resposta.ok) cache.put(req, resposta.clone());
+  return resposta;
+}

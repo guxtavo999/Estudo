@@ -1,0 +1,695 @@
+/* Estrutura do app (trilho, barra do celular) e telas Login e Início. Base do protótipo: mockups/estilo.css. */
+
+/* ---------- Casca: trilho no computador, barra inferior no celular ---------- */
+.app {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  min-height: 100vh;
+}
+
+.trilho {
+  padding: 28px 0 28px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-right: 1px solid var(--linha);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.marca {
+  font-family: "Bricolage Grotesque", sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  margin: 0 0 26px 4px;
+}
+
+.marca span {
+  display: inline-block;
+  transform: rotate(-8deg);
+  color: var(--prosp);
+}
+
+.aba {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--toque);
+  padding: 11px 14px;
+  border-radius: 10px 0 0 10px;
+  color: var(--suave);
+  text-align: left;
+  font-size: 15px;
+  text-decoration: none;
+  position: relative;
+  transition: background 0.25s, color 0.25s;
+}
+
+.aba:hover {
+  color: var(--papel);
+  background: #ffffff08;
+}
+
+.aba[aria-current="page"] {
+  background: var(--mesa);
+  color: var(--papel);
+  font-weight: 600;
+}
+
+.aba[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--c, var(--papel));
+}
+
+.aba .pino {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c, var(--suave));
+  flex: none;
+}
+
+.aba .qtd {
+  margin-left: auto;
+  margin-right: 12px;
+  font-size: 12px;
+  background: var(--ing);
+  color: #fff;
+  border-radius: 20px;
+  padding: 1px 7px;
+}
+
+.trilho .sep {
+  height: 1px;
+  background: var(--linha);
+  margin: 12px 16px 12px 4px;
+}
+
+.trilho .rodape {
+  margin-top: auto;
+  margin-right: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.busca-atalho {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: var(--toque);
+  color: var(--suave);
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 11px;
+  border: 1px solid var(--linha);
+  border-radius: 4px;
+  padding: 1px 5px;
+  margin-left: auto;
+}
+
+main#tela {
+  padding: 34px 44px 60px;
+  max-width: 1180px;
+  width: 100%;
+}
+
+.barra-cel {
+  display: none;
+}
+
+/* Sem sessão: só a tela de login, sem trilho nem barra. */
+body.sem-sessao .trilho,
+body.sem-sessao .barra-cel {
+  display: none;
+}
+
+body.sem-sessao .app {
+  grid-template-columns: 1fr;
+}
+
+/* ---------- Menu da conta (ui/conta.js) ---------- */
+.conta {
+  position: relative;
+}
+
+.conta-abrir {
+  width: 100%;
+  min-height: var(--toque);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--suave);
+  font-size: 14px;
+  text-align: left;
+}
+
+.conta-abrir:hover {
+  background: #ffffff08;
+}
+
+.conta-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  background: var(--papel);
+  color: var(--tinta);
+  border-radius: var(--r-m);
+  box-shadow: 0 18px 40px -12px #000a;
+  z-index: 30;
+}
+
+.conta-menu button {
+  min-height: var(--toque);
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.conta-menu button:hover {
+  background: #e5e7ff;
+}
+
+.conta-menu button.perigo {
+  color: #a3204a;
+}
+
+/* Conta fica no trilho (computador) ou no cabeçalho do Início (celular). */
+.conta-cel {
+  display: none;
+}
+
+/* ---------- Barra inferior do celular ---------- */
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+
+  .trilho {
+    display: none;
+  }
+
+  main#tela {
+    padding: 22px 18px calc(118px + var(--safe-bottom));
+  }
+
+  .conta-cel {
+    display: block;
+    margin-bottom: 14px;
+  }
+
+  .conta-cel .conta-abrir {
+    width: auto;
+    display: inline-flex;
+    border: 1px solid var(--linha);
+  }
+
+  .conta-cel .conta-menu {
+    left: auto;
+    right: 0;
+    bottom: auto;
+    top: calc(100% + 8px);
+    width: 280px;
+  }
+
+  .barra-cel {
+    display: flex;
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(14px + var(--safe-bottom));
+    background: #262a66ee;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: 22px;
+    padding: 8px;
+    justify-content: space-around;
+    align-items: center;
+    z-index: 20;
+    box-shadow: 0 10px 30px #0008;
+  }
+
+  .barra-cel a,
+  .barra-cel button {
+    min-width: var(--toque);
+    min-height: var(--toque);
+    background: none;
+    color: var(--suave);
+    font-size: 11px;
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 8px;
+  }
+
+  .barra-cel [aria-current="page"] {
+    color: var(--papel);
+    font-weight: 700;
+  }
+
+  .barra-cel .ico {
+    font-size: 19px;
+  }
+
+  .barra-cel .lupa {
+    background: var(--papel);
+    color: var(--tinta);
+    width: 54px;
+    height: 54px;
+    min-width: 54px;
+    border-radius: 18px;
+    font-size: 22px;
+    margin-top: -26px;
+    box-shadow: 0 8px 20px #0009;
+  }
+}
+
+/* ---------- Tipografia comum das telas ---------- */
+.oi {
+  font-size: 15px;
+  color: var(--suave);
+}
+
+.titulo {
+  font-size: 40px;
+  font-weight: 700;
+  margin: 4px 0 28px;
+  max-width: 20ch;
+  line-height: 1.05;
+}
+
+.bloco-t {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 38px 0 14px;
+}
+
+.bloco-t h3 {
+  font-size: 20px;
+}
+
+.bloco-t a {
+  color: var(--suave);
+  font-size: 14px;
+  min-height: var(--toque);
+  display: inline-flex;
+  align-items: center;
+}
+
+.vazio {
+  color: var(--suave);
+  font-size: 14px;
+  padding: 18px 0;
+}
+
+/* ---------- Login ---------- */
+.login {
+  min-height: calc(100vh - 68px);
+  display: grid;
+  place-items: center;
+}
+
+.login-cartao {
+  width: min(400px, 100%);
+  background: var(--mesa);
+  border-radius: var(--r-l);
+  padding: 30px;
+  box-shadow: 0 30px 60px -30px #000c;
+}
+
+.login-cartao .marca {
+  margin: 0 0 18px;
+}
+
+.login-cartao h1 {
+  font-size: 26px;
+  margin-bottom: 8px;
+}
+
+.login-cartao > p {
+  color: var(--suave);
+  font-size: 14px;
+  margin-bottom: 22px;
+}
+
+.campo {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.campo label {
+  font-size: 13px;
+  color: var(--suave);
+}
+
+.campo input {
+  min-height: var(--toque);
+  border: 1px solid var(--linha);
+  background: var(--noite);
+  color: var(--papel);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+}
+
+.campo input:focus-visible {
+  outline: 3px solid var(--prosp);
+  outline-offset: 0;
+}
+
+.login-cartao .btn {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.login-erro {
+  min-height: 20px;
+  color: #ffb3c2;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+/* ---------- Início ---------- */
+.inicio-topo {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.inicio-topo .titulo {
+  margin-bottom: 28px;
+}
+
+.grade-inicio {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 22px;
+}
+
+.baralho {
+  position: relative;
+  background: linear-gradient(160deg, #2c3180, #1f2259);
+  border-radius: 22px;
+  padding: 30px;
+  min-height: 290px;
+  overflow: hidden;
+}
+
+.baralho h2 {
+  font-size: 22px;
+}
+
+.baralho p {
+  color: var(--suave);
+  margin: 6px 0 22px;
+  max-width: 30ch;
+  font-size: 15px;
+}
+
+.baralho .btn {
+  position: relative;
+  z-index: 1;
+}
+
+.cartas {
+  position: absolute;
+  right: 36px;
+  top: 40px;
+  width: 190px;
+  height: 220px;
+}
+
+.carta {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: var(--papel);
+  color: var(--tinta);
+  padding: 18px;
+  font-size: 14px;
+  box-shadow: 0 18px 40px -12px #0008;
+  overflow: hidden;
+  animation: dar 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+
+.carta:nth-child(1) {
+  transform: rotate(-12deg) translate(-26px, 10px);
+  background: #ffd9e1;
+  animation-delay: 0.05s;
+}
+
+.carta:nth-child(2) {
+  transform: rotate(-4deg) translate(-8px, 2px);
+  background: #d6f7f3;
+  animation-delay: 0.15s;
+}
+
+.carta:nth-child(3) {
+  transform: rotate(5deg);
+  animation-delay: 0.25s;
+}
+
+.carta small {
+  display: block;
+  font-size: 11px;
+  color: #6b6e9c;
+  margin-bottom: 8px;
+}
+
+.carta b {
+  font-family: "Bricolage Grotesque", sans-serif;
+  font-size: 18px;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+@keyframes dar {
+  from {
+    opacity: 0;
+    transform: translate(160px, -60px) rotate(30deg);
+  }
+}
+
+.contagem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 26px;
+  font-size: 13px;
+  color: var(--suave);
+}
+
+.contagem b {
+  display: block;
+  font-size: 22px;
+  color: var(--papel);
+  font-family: "Bricolage Grotesque", sans-serif;
+}
+
+.sequencia {
+  background: var(--mesa);
+  border-radius: 22px;
+  padding: 26px;
+}
+
+.sequencia h3 {
+  font-size: 18px;
+}
+
+.fogo {
+  font-size: 46px;
+  font-family: "Bricolage Grotesque", sans-serif;
+  font-weight: 800;
+  color: var(--prosp);
+  line-height: 1;
+  margin: 14px 0 4px;
+}
+
+.semana {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.semana i {
+  flex: 1;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--mesa2);
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--suave);
+}
+
+.semana i.ok {
+  background: var(--prosp);
+  color: var(--tinta);
+  font-weight: 700;
+}
+
+.semana i.hoje {
+  outline: 2px dashed var(--prosp);
+  outline-offset: 2px;
+}
+
+.grade-materias {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.mat {
+  display: block;
+  background: var(--mesa);
+  border-radius: 16px;
+  padding: 20px;
+  border-top: 5px solid var(--c, var(--suave));
+  text-decoration: none;
+  transition: transform 0.25s;
+  min-height: var(--toque);
+}
+
+.mat:hover {
+  transform: translateY(-4px);
+}
+
+.mat h4 {
+  font-size: 19px;
+}
+
+.mat p {
+  color: var(--suave);
+  font-size: 13px;
+  margin: 4px 0 14px;
+}
+
+.barra {
+  height: 6px;
+  background: var(--mesa2);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.barra span {
+  display: block;
+  height: 100%;
+  background: var(--c, var(--suave));
+  border-radius: 6px;
+}
+
+.mat .ult {
+  font-size: 13px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+
+.grade-bau {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.item {
+  background: var(--mesa);
+  border-radius: 14px;
+  padding: 16px;
+  min-width: 0;
+}
+
+.item .tipo {
+  font-size: 12px;
+  color: var(--suave);
+}
+
+.item h4 {
+  font-size: 16px;
+  margin: 6px 0 4px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.item .dom {
+  font-size: 12px;
+  color: var(--suave);
+  overflow-wrap: anywhere;
+}
+
+a.item {
+  display: block;
+  text-decoration: none;
+  min-height: var(--toque);
+}
+
+@media (max-width: 760px) {
+  .titulo {
+    font-size: 30px;
+    max-width: none;
+  }
+
+  .grade-inicio,
+  .grade-materias,
+  .grade-bau {
+    grid-template-columns: 1fr;
+  }
+
+  .cartas {
+    width: 120px;
+    height: 150px;
+    right: 14px;
+    top: auto;
+    bottom: 24px;
+  }
+
+  .baralho {
+    min-height: 250px;
+  }
+
+  .baralho p {
+    max-width: 20ch;
+  }
+
+  .semana {
+    gap: 5px;
+  }
+
+  .semana i {
+    height: 34px;
+  }
+
+  .login-cartao {
+    padding: 22px;
+  }
+}
