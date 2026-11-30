@@ -114,6 +114,7 @@ try {
 
     $pastaPrints = $config['PASTA_PRINTS'] ?? __DIR__ . '/../../app/dados/prints';
     $r->rota('POST', 'prints', function (array $c) use ($pastaPrints) {
+        Prints::conferirEnvio($c['arquivos'], $c['post'], $c['tamanho_corpo'], $c['tipo_conteudo']);
         $ordem = $c['post']['ordem'] ?? '0';
         if (!is_string($ordem) || !preg_match('/^-?\d{1,9}$/', $ordem)) {
             throw new HttpErro('Ordem inválida.', 'ordem_invalida', 400);
@@ -160,6 +161,8 @@ try {
         'get' => $_GET,
         'post' => $_POST,
         'arquivos' => $_FILES,
+        'tamanho_corpo' => (int) ($_SERVER['CONTENT_LENGTH'] ?? 0),
+        'tipo_conteudo' => $_SERVER['CONTENT_TYPE'] ?? '',
         'params' => $achado['params'],
         'token' => $token,
         'corpo' => is_array($corpo) ? $corpo : [],

@@ -7,13 +7,23 @@ require_once __DIR__ . '/Roteador.php';
 
 // Prints (imagens de estudo): upload validado e entrega protegida.
 // Criação só pelo upload; a sincronização não cria linhas em prints.
-final class Prints
+class Prints
 {
     private const LIMITE_BYTES = 8 * 1024 * 1024;
     private const EXTENSOES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
 
     public function __construct(private Db $db, private string $pasta)
     {
+    }
+
+    // Com corpo acima de post_max_size o PHP esvazia $_FILES e $_POST: sem isso, o usuário veria "Envie uma imagem".
+    // Só vale para multipart sem campos nem arquivos com CONTENT_LENGTH > 0.
+    public static function conferirEnvio(array $arquivos, array $post, int $tamanhoCorpo, string $tipoConteudo): void
+    {
+        $multipart = str_starts_with(strtolower($tipoConteudo), 'multipart/form-data');
+        if ($arquivos === [] && $post === [] && $multipart && $tamanhoCorpo > 0) {
+            throw new HttpErro('A imagem passou de 8 MB.', 'imagem_grande', 413);
+        }
     }
 
     // Grava a imagem enviada e cria a linha com um rev novo. Id já existente: devolve a linha, sem gravar.
@@ -47,17 +57,26 @@ final class Prints
         $arquivo = $id . '.' . self::EXTENSOES[$mime];
         $destino = $this->pasta . '/' . $arquivo;
 
-        $this->db->transacao(function () use ($id, $assuntoId, $arquivo, $medidas, $ordem, $caminhoTemp, $destino) {
-            $rev = $this->db->proximoRev();
-            $agora = $this->db->agoraMs();
-            $this->db->pdo()->prepare(
-                'INSERT INTO prints (id, rev, criado_em, atualizado_em, assunto_id, arquivo, largura, altura, ordem, transcricao, tentativas)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            )->execute([$id, $rev, $agora, $agora, $assuntoId, $arquivo, $medidas[0], $medidas[1], $ordem, 'pendente', 0]);
-            if (!copy($caminhoTemp, $destino)) {
-                throw new RuntimeException("Falha ao gravar o arquivo do print $id.");
+        try {
+            $this->db->transacao(function () use ($id, $assuntoId, $arquivo, $medidas, $ordem, $caminhoTemp, $destino) {
+                $rev = $this->db->proximoRev();
+                $agora = $this->db->agoraMs();
+                $this->db->pdo()->prepare(
+                    'INSERT INTO prints (id, rev, criado_em, atualizado_em, assunto_id, arquivo, largura, altura, ordem, transcricao, tentativas)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                )->execute([$id, $rev, $agora, $agora, $assuntoId, $arquivo, $medidas[0], $medidas[1], $ordem, 'pendente', 0]);
+                if (!copy($caminhoTemp, $destino)) {
+                    throw new RuntimeException("Falha ao gravar o arquivo do print $id.");
+                }
+            });
+        } catch (PDOException $e) {
+            // Corrida: outro envio com o mesmo id gravou antes do INSERT. A transação já desfez o rev deste envio.
+            $existente = $this->buscar($id);
+            if ($existente === null) {
+                throw $e;
             }
-        });
+            return $this->formatar($existente);
+        }
 
         return $this->formatar($this->buscar($id));
     }
@@ -79,7 +98,7 @@ final class Prints
         return $st->fetch() !== false;
     }
 
-    private function buscar(string $id): ?array
+    protected function buscar(string $id): ?array
     {
         $st = $this->db->pdo()->prepare('SELECT * FROM prints WHERE id = ?');
         $st->execute([$id]);

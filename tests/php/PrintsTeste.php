@@ -184,3 +184,45 @@ teste('caminhoArquivo de print inexistente ou apagado vira 404', function () {
         apagarPasta($pasta);
     }
 });
+
+// Simula a corrida: a primeira leitura (checagem inicial) não vê a linha, mas ela já existe no INSERT.
+final class PrintsCorrida extends Prints
+{
+    private int $chamadas = 0;
+
+    protected function buscar(string $id): ?array
+    {
+        return ++$this->chamadas === 1 ? null : parent::buscar($id);
+    }
+}
+
+teste('corpo acima de post_max_size (multipart vazio) vira 413 com mensagem de 8 MB', function () {
+    $e = esperarHttpErro(fn() => Prints::conferirEnvio([], [], 9000000, 'multipart/form-data; boundary=x'));
+    igual(413, $e->status);
+    igual('A imagem passou de 8 MB.', $e->getMessage());
+});
+
+teste('conferirEnvio nao acusa 413 sem corpo, com campos, com arquivo ou fora de multipart', function () {
+    Prints::conferirEnvio([], [], 0, 'multipart/form-data; boundary=x');
+    Prints::conferirEnvio([], ['id' => 'x'], 50, 'multipart/form-data; boundary=x');
+    Prints::conferirEnvio(['arquivo' => ['error' => 0]], [], 50, 'multipart/form-data; boundary=x');
+    Prints::conferirEnvio([], [], 50, 'application/json');
+    verdadeiro(true);
+});
+
+teste('corrida: id gravado entre a checagem e o INSERT devolve a linha existente sem 500, rev ou troca de arquivo', function () {
+    $pasta = pastaTemp();
+    try {
+        $db = bancoComAssunto();
+        $primeiro = (new Prints($db, $pasta))->receber(PRINT_ID, PRINT_ASSUNTO, copiaTemp(FIXTURE_JPG, $pasta), 1);
+        file_put_contents($pasta . '/' . PRINT_ID . '.jpg', 'SENTINELA');
+        $revAntes = revAtualDoContador($db);
+        $segundo = (new PrintsCorrida($db, $pasta))->receber(PRINT_ID, PRINT_ASSUNTO, copiaTemp(FIXTURE_JPG, $pasta), 9);
+        igual($primeiro, $segundo, 'corrida devolve a linha existente');
+        igual($revAntes, revAtualDoContador($db), 'corrida nao consome rev');
+        igual('SENTINELA', file_get_contents($pasta . '/' . PRINT_ID . '.jpg'), 'arquivo nao e substituido');
+        igual(1, (int) $db->pdo()->query('SELECT COUNT(*) FROM prints')->fetchColumn());
+    } finally {
+        apagarPasta($pasta);
+    }
+});
