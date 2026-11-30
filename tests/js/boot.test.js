@@ -32,3 +32,11 @@ test('erro sem envelope usa a mensagem padrao, mesmo com sessao conhecida', () =
 test('SemSessao no estado vai ao login', () => {
   assert.equal(decidirInicio({ erro: new SemSessao() }).acao, 'login');
 });
+
+import { podeAplicar } from '../../public/js/boot.js';
+
+test('render antiga ou sem sessão não pinta', () => {
+  assert.equal(podeAplicar({ logado: true, minha: 3, turno: 3 }), true);
+  assert.equal(podeAplicar({ logado: true, minha: 2, turno: 3 }), false);
+  assert.equal(podeAplicar({ logado: false, minha: 3, turno: 3 }), false);
+});

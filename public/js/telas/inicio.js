@@ -103,7 +103,7 @@ async function carregar() {
   return { materias, assuntos, prints, cards, atividade, bau };
 }
 
-export async function montar(alvo) {
+export async function montar(alvo, params = {}) {
   let versao = 0;
   let ativo = true;
 
@@ -112,6 +112,7 @@ export async function montar(alvo) {
     const agora = new Date();
     const dados = await carregar();
     if (!ativo || minha !== versao) return; // resposta antiga: outra renderização já venceu
+    if (params.vigente && !params.vigente()) return; // a tela não é mais a atual (ex.: login)
     const r = resumoInicio(dados, agora.getTime(), agora);
     const primeira = r.porMateria[0];
 

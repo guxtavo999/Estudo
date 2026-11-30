@@ -22,3 +22,9 @@ export function decidirInicio({ estado = null, erro = null, sessaoConhecida = fa
   if (estado) return { acao: 'login', temSenha: Boolean(estado.temSenha) };
   return { acao: 'erro', mensagem: MENSAGEM_PADRAO };
 }
+
+// Uma renderização em voo só pinta se ainda é a mais nova e o app segue com sessão.
+// Login (mostrarLogin) incrementa o turno e zera logado, então renderizações antigas não pintam por cima.
+export function podeAplicar({ logado, minha, turno }) {
+  return Boolean(logado) && minha === turno;
+}

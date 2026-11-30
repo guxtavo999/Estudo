@@ -1,6 +1,7 @@
 // Menu da conta: Sair e Sair de todos os aparelhos (com confirmação).
 // Começa fechado. Abre e fecha no clique; fecha com Esc e com clique fora. Um único listener global.
 import { chamar, SemSessao } from '../dados/api.js';
+import { sincronizar } from '../dados/sync.js';
 import * as db from '../dados/db.js';
 import { el } from './dom.js';
 import { aviso } from './aviso.js';
@@ -29,18 +30,40 @@ function ligarGlobais() {
   });
 }
 
+// Cache de imagens dos prints (mesmo nome de CACHE_PRINTS em sw.js; tests/js/registro.test.js confere).
+const CACHE_PRINTS = 'estudo-prints-v1';
+const AVISO_PENDENTES = 'Há alterações que ainda não foram enviadas. Sair mesmo assim apaga essas alterações deste aparelho.';
+
+async function pendencias() {
+  const [fila, prints] = await Promise.all([db.filaTodos(), db.printsPendentesTodos()]);
+  return fila.length + prints.length;
+}
+
+// Apaga o que é do aparelho: cópia local e imagens em cache. Só depois de sair com sucesso.
+async function apagarAparelho() {
+  await db.apagarTudo().catch(() => {});
+  if ('caches' in window) await caches.delete(CACHE_PRINTS).catch(() => {});
+}
+
+// caminho: ./api/sair ou ./api/sair-todos. Sessão já expirada (401) não apaga nada: a fila sobrevive ao novo login.
 async function sair(caminho) {
+  if ((await pendencias().catch(() => 0)) > 0) {
+    await sincronizar().catch(() => {});
+    if ((await pendencias().catch(() => 0)) > 0 && !window.confirm(AVISO_PENDENTES)) return;
+  }
+  let saiu = false;
   try {
     await chamar(caminho, { metodo: 'POST' });
+    saiu = true;
   } catch (e) {
     if (!(e instanceof SemSessao)) {
       aviso(e.message, 'erro');
       return;
     }
   }
-  await db.meta('sessao', false).catch(() => {});
-  // Pedir login: a casca mostra a tela de entrada.
+  // Pedir login primeiro: para a sincronização antes de apagar a cópia local.
   window.dispatchEvent(new Event('estudos:precisa-login'));
+  if (saiu) await apagarAparelho();
 }
 
 export function menuConta({ classe = '' } = {}) {

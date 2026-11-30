@@ -118,3 +118,11 @@ export async function printsPendentesTodos() {
   const bd = await abrir();
   return pedido(bd.transaction('prints_pendentes').objectStore('prints_pendentes').getAll());
 }
+
+// Apaga todas as lojas locais (fila, meta e prints pendentes inclusos). Usado ao sair do aparelho.
+export async function apagarTudo() {
+  const lojas = [...ENTIDADES, 'fila', 'meta', 'prints_pendentes'];
+  return transacao(lojas, 'readwrite', (tx) => {
+    for (const nome of lojas) tx.objectStore(nome).clear();
+  });
+}

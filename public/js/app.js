@@ -7,7 +7,7 @@ import { aviso } from './ui/aviso.js';
 import { el, corSegura, plural } from './ui/dom.js';
 import { menuConta } from './ui/conta.js';
 import { resumoInicio } from './telas/inicio-dados.js';
-import { decidirInicio } from './boot.js';
+import { decidirInicio, podeAplicar } from './boot.js';
 
 const TELAS = ['inicio', 'materia', 'assunto', 'bau', 'revisao', 'busca'];
 const COM_ID = new Set(['materia', 'assunto']);
@@ -20,7 +20,7 @@ let logado = false;
 let estadoApp = 'carregando'; // carregando | app | login | erro
 let temSenha = true;
 let loginAberto = false;
-let sincronizando = false;
+let pararSync = null; // função que para a sincronização ativa
 let limpar = null;
 let turno = 0;
 let rolarAposRender = null;
@@ -67,12 +67,17 @@ async function renderizar() {
   const minha = ++turno;
   const { tela, params } = lerRota();
   const modulo = await import(`./telas/${tela}.js`);
-  if (minha !== turno) return; // navegação mais nova venceu
+  if (!podeAplicar({ logado, minha, turno })) return; // navegação mais nova ou login venceu
   if (limpar) limpar();
   limpar = null;
   marcarAtual(tela, params);
-  limpar = (await modulo.montar(principal, params)) ?? null;
-  if (minha !== turno) return;
+  const vigente = () => podeAplicar({ logado, minha, turno });
+  const fim = (await modulo.montar(principal, { ...params, vigente })) ?? null;
+  if (!vigente()) {
+    fim?.(); // ficou para trás durante a montagem: desfaz o que ela registrou
+    return;
+  }
+  limpar = fim;
   window.scrollTo(0, 0);
   if (rolarAposRender) {
     document.getElementById(rolarAposRender)?.scrollIntoView();
@@ -86,6 +91,7 @@ async function atualizarTrilho() {
   const [materias, assuntos, prints, cards, atividade, bau] = await Promise.all(
     ['materias', 'assuntos', 'prints', 'cards', 'atividade', 'bau_itens'].map((e) => db.todos(e)),
   );
+  if (!logado) return; // sessão caiu durante a leitura: não pinta por cima do login
   const r = resumoInicio({ materias, assuntos, prints, cards, atividade, bau }, Date.now(), new Date());
 
   trilho.replaceChildren(
@@ -130,11 +136,15 @@ function irParaMaterias() {
 }
 
 // Login: sem perder a tela atual (o endereço não muda). Só uma tela de login por vez.
-// Login: sem perder a tela atual (o endereço não muda). Só uma tela de login por vez.
 async function mostrarLogin(temSenhaConhecida) {
   logado = false;
+  turno++; // invalida renderizações em voo
   estadoApp = 'login';
   document.body.classList.add('sem-sessao');
+  if (pararSync) {
+    pararSync();
+    pararSync = null;
+  }
   if (loginAberto) return;
   loginAberto = true;
   if (limpar) limpar();
@@ -197,12 +207,11 @@ function entrarNoApp() {
 }
 
 function ligarSincronizacao() {
-  if (sincronizando) {
+  if (pararSync) {
     sincronizar().catch(() => {});
     return;
   }
-  sincronizando = true;
-  iniciarSincronizacao();
+  pararSync = iniciarSincronizacao();
 }
 
 // Consulta a sessão e decide a tela (regras em boot.js).
