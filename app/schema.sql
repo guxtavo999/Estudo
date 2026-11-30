@@ -117,6 +117,7 @@ CREATE TABLE sessoes (
 );
 
 CREATE TABLE tentativas_login (
+    id VARCHAR(36) PRIMARY KEY,
     ip VARCHAR(45) NOT NULL,
     em BIGINT NOT NULL
 );

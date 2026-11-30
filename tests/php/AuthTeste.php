@@ -104,9 +104,9 @@ function authNoRelogio(Db $db, int $agora): Auth
 
 function semearTentativas(Db $db, string $ip, int $em, int $quantidade): void
 {
-    $st = $db->pdo()->prepare('INSERT INTO tentativas_login (ip, em) VALUES (?, ?)');
+    $st = $db->pdo()->prepare('INSERT INTO tentativas_login (id, ip, em) VALUES (?, ?, ?)');
     for ($i = 0; $i < $quantidade; $i++) {
-        $st->execute([$ip, $em]);
+        $st->execute([bin2hex(random_bytes(16)), $ip, $em]);
     }
 }
 
@@ -169,4 +169,37 @@ teste('borda da janela: falha em agora - janela + 1 ms ainda conta', function ()
     $auth->definirSenha('senha-boa-1');
     semearTentativas($db, '10.0.0.9', $agora - Auth::JANELA_TENTATIVAS_MS + 1, 5);
     lanca(AuthErro::class, fn() => $auth->entrar('senha-boa-1', '10.0.0.9'));
+});
+
+teste('sequencia real: 5 senhas erradas, a 6a (errada ou certa) cai no limite', function () {
+    $auth = new Auth(testDb());
+    $auth->definirSenha('senha-boa-1');
+    for ($i = 0; $i < 5; $i++) {
+        try {
+            $auth->entrar('errada', '10.1.1.1');
+            throw new FalhaDeTeste("tentativa errada $i deveria falhar");
+        } catch (AuthErro $e) {
+            igual('senha_incorreta', $e->codigo, "tentativa $i");
+            igual('Senha incorreta.', $e->getMessage(), "tentativa $i");
+        }
+    }
+    foreach (['errada', 'senha-boa-1'] as $senha) {
+        try {
+            $auth->entrar($senha, '10.1.1.1');
+            throw new FalhaDeTeste("6a tentativa ($senha) deveria ser bloqueada");
+        } catch (AuthErro $e) {
+            igual('limite_tentativas', $e->codigo, "6a tentativa ($senha)");
+            igual('Muitas tentativas. Espere 15 minutos.', $e->getMessage(), "6a tentativa ($senha)");
+        }
+    }
+});
+
+teste('sucesso apaga so a propria linha; tentativas concorrentes do mesmo ms ficam', function () {
+    $db = testDb();
+    $agora = 1700000000000;
+    $auth = authNoRelogio($db, $agora);
+    $auth->definirSenha('senha-boa-1');
+    semearTentativas($db, '10.2.2.2', $agora, 3);
+    $auth->entrar('senha-boa-1', '10.2.2.2');
+    igual(3, contarTentativas($db, '10.2.2.2'), 'as 3 do mesmo ms devem continuar');
 });

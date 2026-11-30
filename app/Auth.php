@@ -66,8 +66,9 @@ final class Auth
         }
 
         $agora = $this->agora();
-        $ins = $this->pdo->prepare('INSERT INTO tentativas_login (ip, em) VALUES (?, ?)');
-        $ins->execute([$ip, $agora]);
+        $idTentativa = bin2hex(random_bytes(16));
+        $ins = $this->pdo->prepare('INSERT INTO tentativas_login (id, ip, em) VALUES (?, ?, ?)');
+        $ins->execute([$idTentativa, $ip, $agora]);
         // Conta a própria tentativa: a 6a (com 5 já registradas na janela) é recusada sem verificar a senha.
         if ($this->tentativasRecentes($ip, $agora) > self::MAX_TENTATIVAS) {
             throw new AuthErro('Muitas tentativas. Espere 15 minutos.', 'limite_tentativas', 429);
@@ -75,9 +76,9 @@ final class Auth
         if (!password_verify($senha, (string) $hash)) {
             throw new AuthErro('Senha incorreta.', 'senha_incorreta', 401);
         }
-        // Nota: apaga todas as linhas (ip, em) iguais, inclusive de outra tentativa concorrente no mesmo milissegundo.
-        $del = $this->pdo->prepare('DELETE FROM tentativas_login WHERE ip = ? AND em = ?');
-        $del->execute([$ip, $agora]);
+        // Apaga só a própria tentativa, pelo id; tentativas concorrentes do mesmo IP continuam contando.
+        $del = $this->pdo->prepare('DELETE FROM tentativas_login WHERE id = ?');
+        $del->execute([$idTentativa]);
         return $this->abrirSessao();
     }
 
