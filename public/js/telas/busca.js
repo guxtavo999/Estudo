@@ -94,7 +94,16 @@ function desenharGrupos(resultados, consulta) {
 async function atualizarResultados() {
   const minha = ++versao;
   const consulta = refs.campo.value;
-  await carregarIndice();
+  try {
+    await carregarIndice();
+  } catch {
+    // Sem dados: a próxima abertura tenta de novo (o índice continua marcado como sujo).
+    if (minha !== versao) return;
+    refs.lista.replaceChildren();
+    itens = [];
+    refs.estado.textContent = 'Não foi possível carregar seus dados para a busca.';
+    return;
+  }
   if (minha !== versao) return;
   desenharGrupos(calcularResultados(consulta), consulta);
 }
@@ -191,8 +200,11 @@ export function abrirBusca(consultaInicial = '') {
     anterior = document.activeElement;
     aberto = true;
     veu.hidden = false;
+    refs.campo.value = consultaInicial;
+  } else if (consultaInicial) {
+    // Já aberta: só substitui a consulta quando há uma explícita (ex.: etiqueta). Ctrl+K não apaga o que foi digitado.
+    refs.campo.value = consultaInicial;
   }
-  refs.campo.value = consultaInicial;
   refs.campo.focus();
   atualizarResultados();
 }

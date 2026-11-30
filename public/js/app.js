@@ -247,10 +247,10 @@ function registrarOuvintes() {
   window.addEventListener('estudos:buscar', (e) => {
     import('./telas/busca.js').then((m) => m.abrirBusca(e.detail?.consulta ?? ''));
   });
-  // Clique em etiqueta (chip) em qualquer tela abre a busca com "#etiqueta". Botões dentro do chip (remover) não contam.
+  // Clique em etiqueta (botão com data-etiqueta) em qualquer tela abre a busca com "#etiqueta".
   document.addEventListener('click', (e) => {
     const etiqueta = e.target.closest?.('[data-etiqueta]');
-    if (!etiqueta || e.target.closest('button')) return;
+    if (!etiqueta) return;
     window.dispatchEvent(new CustomEvent('estudos:buscar', { detail: { consulta: '#' + etiqueta.dataset.etiqueta } }));
   });
   window.addEventListener('keydown', (e) => {

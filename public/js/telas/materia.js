@@ -43,7 +43,7 @@ async function blocoAssunto(a, dados, urls) {
     el('div', { classe: 'assunto-bloco-texto' }, [
       el('h3', {}, [el('a', { href, texto: a.titulo || 'Sem título' })]),
       lerEtiquetas(a.etiquetas).length
-        ? el('div', { classe: 'etq' }, lerEtiquetas(a.etiquetas).map((t) => el('span', { texto: '#' + t, 'data-etiqueta': t })))
+        ? el('div', { classe: 'etq' }, lerEtiquetas(a.etiquetas).map((t) => el('button', { type: 'button', classe: 'etq-tag', 'data-etiqueta': t, 'aria-label': `Buscar etiqueta ${t}`, texto: '#' + t })))
         : null,
       ...notas.slice(0, 2).map(notaDoBloco),
       notas.length > 2 ? el('a', { classe: 'mais-notas', href, texto: `+ ${plural(notas.length - 2, 'nota', 'notas')}` }) : null,

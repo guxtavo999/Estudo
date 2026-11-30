@@ -66,8 +66,8 @@ function secaoEtiquetas(assunto, todosAssuntos) {
 
   return el('div', { classe: 'etiquetas' }, [
     el('div', { classe: 'etq' }, [
-      ...atuais.map((t) => el('span', { classe: 'chip', 'data-etiqueta': t }, [
-        '#' + t,
+      ...atuais.map((t) => el('span', { classe: 'chip' }, [
+        el('button', { type: 'button', classe: 'chip-tag', 'data-etiqueta': t, 'aria-label': `Buscar etiqueta ${t}`, texto: '#' + t }),
         el('button', {
           type: 'button', classe: 'chip-x', 'aria-label': `Remover etiqueta ${t}`, texto: '×',
           onclick: () => gravar(atuais.filter((x) => x !== t)),

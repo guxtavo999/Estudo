@@ -793,3 +793,26 @@ a.item {
     backdrop-filter: none;
   }
 }
+
+/* Etiquetas clicáveis: botões com a aparência dos chips (antes eram <span>, sem foco). */
+.chip-tag,
+.etq-tag {
+  font: inherit;
+  color: var(--prog);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.etq-tag {
+  font-size: 12px;
+  background: #4fd1c51a;
+  padding: 3px 9px;
+  border-radius: 20px;
+  min-height: 32px;
+}
+.chip-tag:focus-visible,
+.etq-tag:focus-visible {
+  outline: 2px solid var(--prog);
+  outline-offset: 2px;
+}
