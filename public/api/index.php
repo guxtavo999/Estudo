@@ -156,15 +156,7 @@ try {
 
     // Cards de revisão pela IA. Erros de limite e da IA saem de Revisao como HttpErro (com mensagem para o usuário).
     $r->rota('POST', 'revisao/gerar', function (array $c) use ($config) {
-        $ia = \Ia\Fabrica::roteador($config, $c['db']);
-        if ($ia === null) {
-            throw new HttpErro('A IA ainda não foi configurada.', 'ia_sem_config', 503);
-        }
-        $assuntoId = $c['corpo']['assunto_id'] ?? null;
-        if (!is_string($assuntoId) || !Ids::valido($assuntoId)) {
-            throw new HttpErro('Assunto inválido.', 'assunto_invalido', 400);
-        }
-        return (new \Ia\Revisao($c['db'], $ia))->gerar($assuntoId);
+        return \Ia\Revisao::pelaRota($config, $c['db'], $c['corpo']['assunto_id'] ?? null);
     }, true);
 
     $achado = $r->resolver($metodo, $caminho['rota']);

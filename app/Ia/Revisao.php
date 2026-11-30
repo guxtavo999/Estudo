@@ -64,6 +64,19 @@ final class Revisao
         return ['cards' => $cards, 'printsPendentes' => $material['pendentes']];
     }
 
+    // Ponto de entrada da rota POST revisao/gerar: confere a configuração da IA e o id, depois gera.
+    public static function pelaRota(array $config, \Db $db, mixed $assuntoId): array
+    {
+        $ia = Fabrica::roteador($config, $db);
+        if ($ia === null) {
+            throw new \HttpErro('A IA ainda não foi configurada.', 'ia_sem_config', 503);
+        }
+        if (!is_string($assuntoId) || !\Ids::valido($assuntoId)) {
+            throw new \HttpErro('Assunto inválido.', 'assunto_invalido', 400);
+        }
+        return (new self($db, $ia))->gerar($assuntoId);
+    }
+
     // Prompt completo (instruções + conteúdo) de um assunto, com a quantidade padrão.
     public function montarPrompt(string $assuntoId): string
     {
@@ -252,7 +265,19 @@ final class Revisao
         $saida = [];
         $this->db->transacao(function () use ($assunto, $itens, $notas, $prints, $agora, $pdo, &$saida) {
             $origem = json_encode(['notas' => $notas, 'prints' => $prints], JSON_UNESCAPED_UNICODE);
+            // Relê as frentes do assunto dentro da transação: um pedido paralelo pode ter gravado cards depois da leitura inicial.
+            $st = $pdo->prepare('SELECT tipo, conteudo FROM cards WHERE assunto_id = ? AND apagado_em IS NULL');
+            $st->execute([$assunto['id']]);
+            $vistos = [];
+            foreach ($st->fetchAll() as $c) {
+                $vistos[\Texto::normalizar(self::frenteDe($c['tipo'], $c['conteudo']))] = true;
+            }
             foreach ($itens as $item) {
+                $chave = \Texto::normalizar($item['tipo'] === 'flashcard' ? $item['frente'] : $item['enunciado']);
+                if (isset($vistos[$chave])) {
+                    continue;
+                }
+                $vistos[$chave] = true;
                 $id = self::uuid();
                 $conteudo = $item['tipo'] === 'flashcard'
                     ? ['frente' => $item['frente'], 'verso' => $item['verso']]

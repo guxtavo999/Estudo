@@ -231,3 +231,42 @@ teste('assunto inexistente vira 404', function () {
 teste('fabrica devolve null sem GROQ_KEY', function () {
     igual(null, \Ia\Fabrica::roteador([], rvBanco()));
 });
+
+teste('rota sem GROQ_KEY vira 503 com a mensagem exata e não crasha', function () {
+    try {
+        \Ia\Revisao::pelaRota([], rvBanco(), rvId(1));
+        throw new \RuntimeException('não lançou');
+    } catch (\HttpErro $e) {
+        igual(503, $e->status);
+        igual('ia_sem_config', $e->codigo);
+        igual('A IA ainda não foi configurada.', $e->getMessage());
+    }
+});
+
+teste('rota com id inválido vira 400', function () {
+    try {
+        \Ia\Revisao::pelaRota(['GROQ_KEY' => 'x'], rvBanco(), 'nao-e-id');
+        throw new \RuntimeException('não lançou');
+    } catch (\HttpErro $e) {
+        igual(400, $e->status);
+    }
+});
+
+teste('card com a mesma frente gravado entre a chamada da IA e a gravação não duplica', function () {
+    $db = rvBanco();
+    rvNota($db, 1, 100, 'Texto.');
+    // Simula um pedido paralelo: a IA responde depois que outro pedido já gravou a mesma frente.
+    $ia = new class ($db) implements \Ia\IaCliente {
+        public function __construct(private \Db $db)
+        {
+        }
+        public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000, int $timeoutSeg = 30): string
+        {
+            rvCard($this->db, 77, 'flashcard', json_encode(['frente' => 'O que é flex-wrap?', 'verso' => 'x'], JSON_UNESCAPED_UNICODE), 5);
+            return rvRespostaBoa();
+        }
+    };
+    $r = (new \Ia\Revisao($db, $ia))->gerar(rvId(1));
+    igual(2, count($r['cards']), 'a frente repetida não é gravada');
+    igual(3, count(rvCardsSalvos($db)), 'um existente + duas novas');
+});
