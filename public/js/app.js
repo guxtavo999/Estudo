@@ -244,3 +244,17 @@ function registrarOuvintes() {
 
 registrarOuvintes();
 abrirApp();
+
+// Service worker: cache do shell para abrir offline. Caminho relativo: funciona em subpasta.
+function registrarServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const registrar = () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((e) => {
+      console.warn('Service worker não registrado:', e);
+    });
+  };
+  if (document.readyState === 'complete') registrar();
+  else window.addEventListener('load', registrar);
+}
+
+registrarServiceWorker();
