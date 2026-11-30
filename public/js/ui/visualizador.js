@@ -49,10 +49,30 @@ export function abrirVisualizador(prints, indice = 0, { aoApagar } = {}) {
     mostrar();
   }
 
+  // Tab fica dentro do diálogo: cicla entre os botões habilitados.
+  function prenderFoco(e) {
+    const botoes = [...raiz.querySelectorAll('button:not([disabled])')];
+    if (!botoes.length) return;
+    const primeiro = botoes[0];
+    const ultimo = botoes[botoes.length - 1];
+    const ativo = document.activeElement;
+    if (!raiz.contains(ativo)) {
+      e.preventDefault();
+      primeiro.focus();
+    } else if (e.shiftKey && ativo === primeiro) {
+      e.preventDefault();
+      ultimo.focus();
+    } else if (!e.shiftKey && ativo === ultimo) {
+      e.preventDefault();
+      primeiro.focus();
+    }
+  }
+
   function aoTecla(e) {
     if (e.key === 'Escape') sair();
     else if (e.key === 'ArrowLeft') ir(-1);
     else if (e.key === 'ArrowRight') ir(1);
+    else if (e.key === 'Tab') prenderFoco(e);
   }
 
   let inicioX = null;
@@ -64,10 +84,12 @@ export function abrirVisualizador(prints, indice = 0, { aoApagar } = {}) {
     if (Math.abs(dx) > 50) ir(dx < 0 ? 1 : -1);
   };
 
+  // Foco volta ao elemento que abriu; se ele saiu da tela (ex.: print apagado), vai para a área de prints.
   function sair() {
     window.removeEventListener('keydown', aoTecla);
     raiz.remove();
-    anterior?.focus?.();
+    const destino = anterior?.isConnected ? anterior : (document.querySelector('.pilha .shot') ?? document.getElementById('tela'));
+    destino?.focus?.();
   }
 
   window.addEventListener('keydown', aoTecla);

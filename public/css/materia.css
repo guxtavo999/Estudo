@@ -499,6 +499,22 @@
   display: none;
 }
 
+/* Foco por teclado nos controles novos (mesmo contorno de base.css). */
+.pilha .shot:focus-visible,
+.vis-seta:focus-visible,
+.vis-fechar:focus-visible,
+.vis-apagar:focus-visible,
+.chip-x:focus-visible,
+.chip-sugestao:focus-visible,
+.nota-mover:focus-visible,
+.mat-cor input:focus-visible,
+.arquivo:focus-within,
+.mais-notas:focus-visible {
+  outline: 3px solid var(--prosp);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pilha .shot {
     transition: none;

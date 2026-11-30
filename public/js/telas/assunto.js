@@ -1,10 +1,10 @@
 // Tela Assunto: título, etiquetas, notas (autosave e reordenação) e prints (colar, enviar, pilha).
 import * as db from '../dados/db.js';
 import { salvar, apagar, aoMudar, enviarPrint } from '../dados/sync.js';
-import { el } from '../ui/dom.js';
+import { el, plural } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
 import { renderMarcacao } from '../logica/marcacao.js';
-import { reduzirImagem } from '../logica/imagem.js';
+import { reduzirImagem, ImagemIlegivel } from '../logica/imagem.js';
 import { montarPilha } from '../ui/pilha.js';
 import { abrirVisualizador } from '../ui/visualizador.js';
 import { diaLocal } from './inicio-dados.js';
@@ -93,6 +93,15 @@ function campoTitulo(assunto) {
   return campo;
 }
 
+// Grava só quando o valor difere do último salvo com sucesso. `estado.salvo` avança depois do envio,
+// então uma falha deixa o valor para a próxima tentativa.
+export async function gravarSeMudou(estado, valor, gravar) {
+  if (valor === estado.salvo) return false;
+  await gravar(valor);
+  estado.salvo = valor;
+  return true;
+}
+
 // Nova ordem depois de mover a nota da posição `de` para `para`: só as notas que mudaram.
 export function novaOrdem(notas, de, para) {
   const lista = [...notas];
@@ -111,12 +120,13 @@ function linhaNota(nota, i, total, { pendentes, reordenar, arrastar, focar = fal
   else leitura.append(el('span', { classe: 'nota-vazia', texto: 'Escreva a nota. Use **negrito**, `código` ou - para lista.' }));
 
   let timer = null;
+  const estado = { salvo: nota.texto ?? '' }; // último texto gravado com sucesso
   const gravarTexto = () => {
     clearTimeout(timer);
     timer = null;
     pendentes.delete(flush);
-    if (campo.value === (nota.texto ?? '')) return Promise.resolve();
-    return salvar('notas', { id: nota.id, texto: campo.value }).catch(() => aviso('Não foi possível salvar a nota.', 'erro'));
+    return gravarSeMudou(estado, campo.value, (valor) => salvar('notas', { id: nota.id, texto: valor }))
+      .catch(() => aviso('Não foi possível salvar a nota.', 'erro'));
   };
   const flush = () => (timer ? gravarTexto() : Promise.resolve());
   const abrir = () => {
@@ -175,14 +185,19 @@ async function apagarPrint(p) {
 
 async function apagarAssunto(assunto, notas, prints) {
   if (!window.confirm(`Apagar o assunto "${assunto.titulo}", com suas notas e prints? Essa ação não pode ser desfeita.`)) return;
+  // O assunto sai primeiro: some da tela mesmo que as notas ou prints falhem depois.
   try {
-    for (const n of notas) await apagar('notas', n.id);
-    for (const p of prints) await apagarPrint(p);
     await apagar('assuntos', assunto.id);
-    location.hash = `#materia/${encodeURIComponent(assunto.materia_id)}`;
   } catch {
     aviso('Não foi possível apagar o assunto.', 'erro');
+    return;
   }
+  location.hash = `#materia/${encodeURIComponent(assunto.materia_id)}`;
+  let falhas = 0;
+  for (const item of [...notas.map((n) => () => apagar('notas', n.id)), ...prints.map((p) => () => apagarPrint(p))]) {
+    await item().catch(() => { falhas++; });
+  }
+  if (falhas) aviso(`Assunto apagado, mas ${plural(falhas, 'item não foi removido', 'itens não foram removidos')}. Eles não aparecem mais nas telas.`, 'erro');
 }
 
 // Envia cada imagem reduzida como print pendente e registra o dia em atividade.
@@ -195,8 +210,11 @@ async function adicionarImagens(assuntoId, arquivos, prints) {
       ordem += 1;
       await enviarPrint(assuntoId, blob, ordem);
       await salvar('atividade', { id: diaLocal(new Date()) }).catch(() => {});
-    } catch {
-      aviso('Não foi possível adicionar uma imagem.', 'erro');
+    } catch (erro) {
+      aviso(
+        erro instanceof ImagemIlegivel ? 'Não consegui ler essa imagem. Envie em JPG ou PNG.' : 'Não foi possível adicionar uma imagem.',
+        'erro',
+      );
     }
   }
   return imagens.length;
@@ -248,8 +266,9 @@ export async function montar(alvo, params = {}) {
     const itensPrint = (await Promise.all(dados.prints.map(async (p) => ({
       id: p.id, pendente: !!p.pendente, texto_extraido: p.texto_extraido, src: await srcDoPrint(p, urls),
     })))).filter((p) => p.src);
+    // Depois do await: renderização mais nova ou tela fechada não pode pintar por cima.
+    if (!ativo || minha !== versao || (params.vigente && !params.vigente())) return;
     ultimoPrints = dados.prints;
-    if (params.vigente && !params.vigente()) return;
     // Só consome quando a nota já está nos dados: uma renderização antiga não gasta o foco.
     const idFocar = dados.notas.some((n) => n.id === focarNova) ? focarNova : null;
     if (idFocar) focarNova = null;
@@ -314,6 +333,12 @@ export async function montar(alvo, params = {}) {
   };
   alvo.addEventListener('focusout', aoSairDoCampo);
 
+  // Texto digitado não pode se perder se a aba for ocultada ou o app fechado.
+  const descarregar = () => { for (const flush of [...pendentes]) flush(); };
+  const aoOcultar = () => { if (document.visibilityState === 'hidden') descarregar(); };
+  document.addEventListener('visibilitychange', aoOcultar);
+  window.addEventListener('pagehide', descarregar);
+
   // Ctrl+V e arrastar imagens: só enquanto esta tela está montada.
   const aoColar = (e) => {
     if (!temImagem(e.clipboardData?.files)) return; // texto segue o caminho normal
@@ -333,6 +358,8 @@ export async function montar(alvo, params = {}) {
   return () => {
     ativo = false;
     alvo.removeEventListener('focusout', aoSairDoCampo);
+    document.removeEventListener('visibilitychange', aoOcultar);
+    window.removeEventListener('pagehide', descarregar);
     window.removeEventListener('paste', aoColar);
     window.removeEventListener('dragover', aoArrastar);
     window.removeEventListener('drop', aoSoltar);
