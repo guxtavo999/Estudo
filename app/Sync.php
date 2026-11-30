@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/Db.php';
 
-// Erro de sincronização cuja mensagem é mostrada ao usuário (HTTP 400).
+// Erro de um item da sincronização; a mensagem é mostrada ao usuário.
+// Vai para 'rejeitados' da resposta; só o envelope malformado vira erro HTTP.
 final class SyncErro extends RuntimeException
 {
     public function __construct(string $mensagem, public string $codigo = 'sincronizacao_invalida', public int $status = 400)
@@ -13,18 +14,25 @@ final class SyncErro extends RuntimeException
 }
 
 // Sincronização por rev: enviar (cliente -> servidor) e puxar (servidor -> cliente).
-// Campos aceitos por entidade são lista branca; id, rev e datas são sempre do servidor.
+// Campos aceitos por entidade e seus tipos são listas brancas; id, rev e datas são do servidor.
 final class Sync
 {
     public const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade'];
 
-    private const CAMPOS = [
-        'materias' => ['nome', 'cor', 'ordem'],
-        'assuntos' => ['materia_id', 'titulo', 'etiquetas'],
-        'notas' => ['assunto_id', 'texto', 'ordem'],
-        'prints' => ['assunto_id', 'ordem'], // criação é pelo upload (Task 4)
-        'bau_itens' => ['tipo', 'url', 'titulo', 'autor', 'imagem', 'duracao_s', 'estado', 'pagina', 'materia_id', 'nota'],
-        'cards' => ['assunto_id', 'materia_id', 'tipo', 'conteudo', 'origem', 'proxima_em', 'intervalo_dias', 'repeticoes'],
+    // Tipo de cada campo: str, int, ou com sufixo "null" quando a coluna aceita NULL.
+    private const TIPOS = [
+        'materias' => ['nome' => 'str', 'cor' => 'str', 'ordem' => 'int'],
+        'assuntos' => ['materia_id' => 'str', 'titulo' => 'str', 'etiquetas' => 'str'],
+        'notas' => ['assunto_id' => 'str', 'texto' => 'str', 'ordem' => 'int'],
+        'prints' => ['assunto_id' => 'str', 'ordem' => 'int'], // criação é pelo upload (Task 4)
+        'bau_itens' => [
+            'tipo' => 'str', 'url' => 'strnull', 'titulo' => 'strnull', 'autor' => 'strnull', 'imagem' => 'strnull',
+            'duracao_s' => 'intnull', 'estado' => 'strnull', 'pagina' => 'intnull', 'materia_id' => 'strnull', 'nota' => 'strnull',
+        ],
+        'cards' => [
+            'assunto_id' => 'strnull', 'materia_id' => 'strnull', 'tipo' => 'str', 'conteudo' => 'str', 'origem' => 'strnull',
+            'proxima_em' => 'intnull', 'intervalo_dias' => 'int', 'repeticoes' => 'int',
+        ],
         'atividade' => [],
     ];
 
@@ -48,17 +56,34 @@ final class Sync
         $this->db = $db;
     }
 
-    // Grava todas as mudanças em uma transação. Valida tudo antes de gravar qualquer coisa.
+    // Grava cada item válido em um savepoint próprio, tudo em uma transação.
+    // Itens inválidos ou recusados vão para 'rejeitados' e não gravam nada.
     // rev_atual = maior rev gravada nesta chamada (0 se nada foi gravado).
     public function enviar(array $mudancas): array
     {
-        $normalizadas = array_map(fn($m) => $this->normalizar($m), $mudancas);
-
-        return $this->db->transacao(function () use ($normalizadas) {
+        $pdo = $this->db->pdo();
+        return $this->db->transacao(function () use ($mudancas, $pdo) {
             $maiorRev = 0;
             $conflitos = [];
-            foreach ($normalizadas as $m) {
-                [$rev, $conflito] = $this->gravar($m);
+            $rejeitados = [];
+            foreach ($mudancas as $i => $bruta) {
+                try {
+                    $m = $this->normalizar($bruta);
+                } catch (SyncErro $e) {
+                    $rejeitados[] = $this->rejeicao($bruta, $e);
+                    continue;
+                }
+                $ponto = 'item_' . $i;
+                $pdo->exec("SAVEPOINT $ponto");
+                try {
+                    [$rev, $conflito] = $this->gravar($m);
+                    $pdo->exec("RELEASE SAVEPOINT $ponto");
+                } catch (SyncErro $e) {
+                    $pdo->exec("ROLLBACK TO SAVEPOINT $ponto");
+                    $pdo->exec("RELEASE SAVEPOINT $ponto");
+                    $rejeitados[] = $this->rejeicao($m, $e);
+                    continue;
+                }
                 if ($conflito !== null) {
                     $conflitos[] = $conflito;
                 }
@@ -66,7 +91,7 @@ final class Sync
                     $maiorRev = max($maiorRev, $rev);
                 }
             }
-            return ['rev_atual' => $maiorRev, 'conflitos' => $conflitos];
+            return ['rev_atual' => $maiorRev, 'conflitos' => $conflitos, 'rejeitados' => $rejeitados];
         });
     }
 
@@ -85,6 +110,12 @@ final class Sync
             $mudancas[$entidade] = $linhas;
         }
         return ['rev_atual' => $revAtual, 'mudancas' => $mudancas];
+    }
+
+    private function rejeicao(mixed $bruta, SyncErro $e): array
+    {
+        $ler = fn(string $chave) => is_array($bruta) && is_scalar($bruta[$chave] ?? null) ? (string) $bruta[$chave] : null;
+        return ['entidade' => $ler('entidade'), 'id' => $ler('id'), 'codigo' => $e->codigo, 'erro' => $e->getMessage()];
     }
 
     // Valida o formato de uma mudança e devolve a forma normalizada.
@@ -106,13 +137,29 @@ final class Sync
             throw new SyncErro('Revisão base inválida.');
         }
         $campos = is_array($m['campos'] ?? null) ? $m['campos'] : [];
+        $campos = array_intersect_key($campos, self::TIPOS[$entidade]);
+        foreach ($campos as $campo => $valor) {
+            if (!$this->tipoValido(self::TIPOS[$entidade][$campo], $valor)) {
+                throw new SyncErro("Campo inválido: $campo.", 'campo_invalido');
+            }
+        }
         return [
             'entidade' => $entidade,
             'id' => $id,
-            'campos' => array_intersect_key($campos, array_flip(self::CAMPOS[$entidade])),
+            'campos' => $campos,
             'base_rev' => $baseRev,
             'apagar' => !empty($m['apagar']),
         ];
+    }
+
+    private function tipoValido(string $tipo, mixed $valor): bool
+    {
+        $anulavel = str_ends_with($tipo, 'null');
+        $base = $anulavel ? substr($tipo, 0, -4) : $tipo;
+        if ($valor === null) {
+            return $anulavel;
+        }
+        return $base === 'str' ? is_string($valor) : is_int($valor);
     }
 
     private function idValido(string $entidade, string $id): bool
@@ -125,15 +172,15 @@ final class Sync
     }
 
     // Grava uma mudança normalizada. Devolve [rev gravada ou null, conflito ou null].
-    // Chamada sempre dentro de transação; cada escrita pega seu rev no mesmo commit.
+    // Roda dentro de savepoint; lança SyncErro para rejeitar o item sem gravar nada dele.
     private function gravar(array $m): array
     {
         $entidade = $m['entidade'];
         $linha = $this->buscar($entidade, $m['id']);
 
         if ($m['apagar']) {
-            if ($linha === null) {
-                throw new SyncErro('Item não encontrado.', 'nao_encontrado', 404);
+            if ($linha === null || $linha['apagado_em'] !== null) {
+                return [null, null]; // nunca sincronizada ou já apagada: no-op
             }
             $rev = $this->db->proximoRev();
             $agora = $this->db->agoraMs();
@@ -144,16 +191,20 @@ final class Sync
 
         $campos = $m['campos'];
         $conflito = null;
-        if ($linha !== null && $entidade === 'notas' && isset($campos['texto'])
-            && $m['base_rev'] !== null && $m['base_rev'] < (int) $linha['rev']
-            && $campos['texto'] !== $linha['texto']) {
-            $conflito = $this->criarCopiaEmConflito($linha, $campos['texto']);
-            unset($campos['texto']);
+        if ($linha !== null && $entidade === 'notas' && array_key_exists('texto', $campos)) {
+            // Reenvio de criação (base_rev null) conta como base 0: texto igual não gera nada.
+            $base = $m['base_rev'] ?? 0;
+            if ($campos['texto'] !== $linha['texto'] && $base < (int) $linha['rev']) {
+                $conflito = $this->criarCopiaEmConflito($linha, $campos['texto'], $base);
+                unset($campos['texto']);
+            } elseif ($m['base_rev'] === null && $campos['texto'] === $linha['texto']) {
+                unset($campos['texto']);
+            }
         }
 
         if ($linha === null) {
             if ($entidade === 'prints') {
-                throw new SyncErro('Imagens são enviadas pelo upload, não pela sincronização.');
+                throw new SyncErro('Imagens são enviadas pelo upload, não pela sincronização.', 'criacao_nao_permitida');
             }
             return [$this->inserir($entidade, $m['id'], $campos), $conflito];
         }
@@ -168,7 +219,7 @@ final class Sync
         $campos += self::PADROES[$entidade] ?? [];
         foreach (self::OBRIGATORIOS[$entidade] as $obrigatorio) {
             if (!array_key_exists($obrigatorio, $campos)) {
-                throw new SyncErro("Campo obrigatório ausente: $obrigatorio.");
+                throw new SyncErro("Campo obrigatório ausente: $obrigatorio.", 'campo_obrigatorio');
             }
         }
         $rev = $this->db->proximoRev();
@@ -191,14 +242,18 @@ final class Sync
     }
 
     // Servidor mantém o texto dele; o texto enviado vira nota nova logo depois no mesmo assunto.
-    private function criarCopiaEmConflito(array $original, string $textoEnviado): array
+    // O id da cópia é determinístico (nota, base, texto): reenviar a mesma mudança não duplica.
+    private function criarCopiaEmConflito(array $original, string $textoEnviado, int $base): array
     {
-        $novaId = self::uuidV4();
-        $rev = $this->db->proximoRev();
-        $agora = $this->db->agoraMs();
-        $this->db->pdo()->prepare(
-            'INSERT INTO notas (id, rev, criado_em, atualizado_em, assunto_id, texto, ordem) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$novaId, $rev, $agora, $agora, $original['assunto_id'], 'Conflito: ' . $textoEnviado, (int) $original['ordem'] + 1]);
+        $novaId = substr(hash('sha256', $original['id'] . '|' . $base . '|' . $textoEnviado), 0, 32);
+        $existe = $this->buscar('notas', $novaId);
+        if ($existe === null) {
+            $rev = $this->db->proximoRev();
+            $agora = $this->db->agoraMs();
+            $this->db->pdo()->prepare(
+                'INSERT INTO notas (id, rev, criado_em, atualizado_em, assunto_id, texto, ordem) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$novaId, $rev, $agora, $agora, $original['assunto_id'], 'Conflito: ' . $textoEnviado, (int) $original['ordem'] + 1]);
+        }
         return ['entidade' => 'notas', 'id' => $original['id'], 'nova_nota_id' => $novaId];
     }
 
@@ -208,13 +263,5 @@ final class Sync
         $st->execute([$id]);
         $linha = $st->fetch();
         return $linha === false ? null : $linha;
-    }
-
-    private static function uuidV4(): string
-    {
-        $b = random_bytes(16);
-        $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
-        $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
     }
 }

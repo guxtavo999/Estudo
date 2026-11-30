@@ -38,14 +38,17 @@ teste('campos fora da lista branca (rev, senha_hash) sao ignorados', function ()
     verdadeiro(!array_key_exists('senha_hash', $linha), 'senha_hash nao e coluna de materias');
 });
 
-teste('entidade desconhecida lanca SyncErro', function () {
+teste('entidade desconhecida vai para rejeitados', function () {
     $sync = new Sync(testDb());
-    lanca(SyncErro::class, fn() => $sync->enviar([sincMudanca('usuario', SYNC_MATERIA)]));
+    $r = $sync->enviar([sincMudanca('usuario', SYNC_MATERIA)]);
+    igual(1, count($r['rejeitados']));
+    igual('usuario', $r['rejeitados'][0]['entidade']);
 });
 
-teste('id com formato invalido lanca SyncErro', function () {
+teste('id com formato invalido vai para rejeitados', function () {
     $sync = new Sync(testDb());
-    lanca(SyncErro::class, fn() => $sync->enviar([sincMudanca('materias', 'nao-e-uuid', ['nome' => 'X', 'cor' => '#000000'])]));
+    $r = $sync->enviar([sincMudanca('materias', 'nao-e-uuid', ['nome' => 'X', 'cor' => '#000000'])]);
+    igual('sincronizacao_invalida', $r['rejeitados'][0]['codigo']);
 });
 
 teste('atividade aceita dia AAAA-MM-DD e rejeita uuid', function () {
@@ -53,12 +56,15 @@ teste('atividade aceita dia AAAA-MM-DD e rejeita uuid', function () {
     $sync->enviar([sincMudanca('atividade', '2026-11-30')]);
     $ids = array_column($sync->puxar(0)['mudancas']['atividade'], 'id');
     igual(['2026-11-30'], $ids);
-    lanca(SyncErro::class, fn() => $sync->enviar([sincMudanca('atividade', SYNC_MATERIA)]));
+    $r = $sync->enviar([sincMudanca('atividade', SYNC_MATERIA)]);
+    igual(1, count($r['rejeitados']));
 });
 
 teste('prints nao podem ser criados por enviar', function () {
     $sync = new Sync(testDb());
-    lanca(SyncErro::class, fn() => $sync->enviar([sincMudanca('prints', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'ordem' => 1])]));
+    $r = $sync->enviar([sincMudanca('prints', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'ordem' => 1])]);
+    igual(1, count($r['rejeitados']));
+    igual([], $sync->puxar(0)['mudancas']['prints']);
 });
 
 teste('apagar preenche apagado_em e a linha aparece em puxar', function () {
@@ -113,4 +119,96 @@ teste('rev pulado: rev_atual de puxar e o da materia gravada, nao o do contador'
     igual(5, $r['rev_atual'], 'rev da materia gravada');
     $db->proximoRev(); // contador avanca sem linha
     igual(5, $sync->puxar(0)['rev_atual'], 'puxar nao deve usar o valor do contador');
+});
+
+function sincCriarNotaBase(Sync $sync, string $textoOriginal): void
+{
+    $sync->enviar([sincMudanca('assuntos', SYNC_ASSUNTO, ['materia_id' => '5f1c0000-0000-4000-8000-000000000001', 'titulo' => 'Algebra'])]);
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'texto' => $textoOriginal, 'ordem' => 1])]);
+}
+
+teste('C1: reenvio de criacao com texto diferente preserva edicao de B e gera copia', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    sincCriarNotaBase($sync, 'texto de A');
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de B'], 5)]);
+    $res = $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'texto' => 'texto de A', 'ordem' => 1])]);
+    igual(1, count($res['conflitos']), 'reenvio sem base gera conflito');
+    $texto = $db->pdo()->query("SELECT texto FROM notas WHERE id = '" . SYNC_NOTA . "'")->fetchColumn();
+    igual('texto de B', $texto, 'texto de B sobrevive');
+    $copias = (int) $db->pdo()->query("SELECT COUNT(*) FROM notas WHERE texto = 'Conflito: texto de A'")->fetchColumn();
+    igual(1, $copias);
+});
+
+teste('C1: reenvio de criacao com texto igual nao gera rev nem copia', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    sincCriarNotaBase($sync, 'mesmo');
+    $antes = $sync->puxar(0)['rev_atual'];
+    $res = $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'mesmo'])]);
+    igual([], $res['conflitos']);
+    igual(0, $res['rev_atual'], 'nada gravado');
+    igual($antes, $sync->puxar(0)['rev_atual']);
+});
+
+teste('C2: lote misto: valido e confirmado, invalido em rejeitados', function () {
+    $sync = new Sync(testDb());
+    $r = $sync->enviar([
+        sincMudanca('materias', SYNC_MATERIA, ['nome' => 'Matemática', 'cor' => '#123456']),
+        sincMudanca('usuario', SYNC_NOTA),
+    ]);
+    igual(1, count($r['rejeitados']));
+    igual(['entidade' => 'usuario', 'id' => SYNC_NOTA, 'codigo' => 'sincronizacao_invalida', 'erro' => $r['rejeitados'][0]['erro']], $r['rejeitados'][0]);
+    $ids = array_column($sync->puxar(0)['mudancas']['materias'], 'id');
+    verdadeiro(in_array(SYNC_MATERIA, $ids, true), 'item valido deve ser gravado');
+});
+
+teste('C2: apagar de linha nunca sincronizada e no-op sem erro', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    $r = $sync->enviar([sincMudanca('materias', SYNC_MATERIA, [], null, true)]);
+    igual([], $r['rejeitados']);
+    igual(0, $r['rev_atual'], 'nada gravado');
+    $n = (int) $db->pdo()->query("SELECT COUNT(*) FROM materias WHERE id = '" . SYNC_MATERIA . "'")->fetchColumn();
+    igual(0, $n);
+});
+
+teste('I3: reenviar a mesma mudanca conflitante gera exatamente uma copia', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    sincCriarNotaBase($sync, 'texto de A');
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de A2'], 5)]);
+    $envio = sincMudanca('notas', SYNC_NOTA, ['texto' => 'texto de B'], 5);
+    $primeiro = $sync->enviar([$envio]);
+    $segundo = $sync->enviar([$envio]);
+    igual($primeiro['conflitos'][0]['nova_nota_id'], $segundo['conflitos'][0]['nova_nota_id']);
+    $copias = (int) $db->pdo()->query("SELECT COUNT(*) FROM notas WHERE texto = 'Conflito: texto de B'")->fetchColumn();
+    igual(1, $copias);
+});
+
+teste('I4: apagar de linha ja apagada e no-op (sem rev novo, apagado_em igual)', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    $sync->enviar([sincMudanca('materias', SYNC_MATERIA, ['nome' => 'X', 'cor' => '#000000'])]);
+    $sync->enviar([sincMudanca('materias', SYNC_MATERIA, [], null, true)]);
+    $st = $db->pdo()->prepare("SELECT rev, apagado_em FROM materias WHERE id = ?");
+    $st->execute([SYNC_MATERIA]);
+    $antes = $st->fetch();
+    $r = $sync->enviar([sincMudanca('materias', SYNC_MATERIA, [], null, true)]);
+    igual(0, $r['rev_atual'], 'nenhum rev novo');
+    $st->execute([SYNC_MATERIA]);
+    $depois = $st->fetch();
+    igual($antes, $depois);
+});
+
+teste('I5: campo de tipo invalido vai para rejeitados com campo_invalido, sem erro 500', function () {
+    $sync = new Sync(testDb());
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'texto' => 'ok', 'ordem' => 1])]);
+    $r = $sync->enviar([
+        sincMudanca('notas', SYNC_NOTA, ['texto' => null]),
+        sincMudanca('notas', SYNC_NOTA, ['ordem' => [1]]),
+    ]);
+    igual(2, count($r['rejeitados']));
+    igual('campo_invalido', $r['rejeitados'][0]['codigo']);
+    igual('campo_invalido', $r['rejeitados'][1]['codigo']);
 });
