@@ -116,3 +116,42 @@ export function buscar(indice, consulta, limite = 30) {
   resultados.sort((a, b) => b.pontos - a.pontos);
   return resultados.slice(0, limite);
 }
+
+// Largura, em unidades de código, do caractere que começa em `i` (emoji ocupa 2).
+const larguraEm = (texto, i) => (texto.codePointAt(i) > 0xffff ? 2 : 1);
+
+// Divide o texto ORIGINAL em trechos marcados ou não, pelos mesmos critérios da busca
+// (sem acento, sem caixa, -ões ~ -ão). Os trechos, juntos, formam o texto original.
+export function partirDestaque(original, consulta) {
+  const texto = String(original);
+  const termos = chaveBusca(consulta).split(' ').filter(Boolean);
+  const { norm, idx } = mapear(texto, true);
+
+  const faixas = [];
+  for (const termo of termos) {
+    let pos = norm.indexOf(termo);
+    while (pos !== -1) {
+      const ultimo = pos + termo.length - 1;
+      faixas.push([idx[pos], idx[ultimo] + larguraEm(texto, idx[ultimo])]);
+      pos = norm.indexOf(termo, pos + termo.length);
+    }
+  }
+  faixas.sort((a, b) => a[0] - b[0]);
+
+  const unidas = [];
+  for (const [ini, fim] of faixas) {
+    const ultima = unidas[unidas.length - 1];
+    if (ultima && ini < ultima[1]) ultima[1] = Math.max(ultima[1], fim);
+    else unidas.push([ini, fim]);
+  }
+
+  const partes = [];
+  let cursor = 0;
+  for (const [ini, fim] of unidas) {
+    if (ini > cursor) partes.push({ texto: texto.slice(cursor, ini), marca: false });
+    partes.push({ texto: texto.slice(ini, fim), marca: true });
+    cursor = fim;
+  }
+  if (cursor < texto.length || partes.length === 0) partes.push({ texto: texto.slice(cursor), marca: false });
+  return partes;
+}

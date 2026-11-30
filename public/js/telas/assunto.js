@@ -66,7 +66,7 @@ function secaoEtiquetas(assunto, todosAssuntos) {
 
   return el('div', { classe: 'etiquetas' }, [
     el('div', { classe: 'etq' }, [
-      ...atuais.map((t) => el('span', { classe: 'chip' }, [
+      ...atuais.map((t) => el('span', { classe: 'chip', 'data-etiqueta': t }, [
         '#' + t,
         el('button', {
           type: 'button', classe: 'chip-x', 'aria-label': `Remover etiqueta ${t}`, texto: '×',

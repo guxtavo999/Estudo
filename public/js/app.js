@@ -243,6 +243,16 @@ function registrarOuvintes() {
   window.addEventListener('estudos:precisa-login', () => mostrarLogin());
   window.addEventListener('estudos:rejeitado', (e) => aviso(e.detail?.erro ?? 'Algumas mudanças não foram aceitas.', 'erro'));
   aoMudar(() => atualizarTrilho());
+  // Busca carregada sob demanda: Ctrl+K, botão central e etiquetas abrem a mesma caixa.
+  window.addEventListener('estudos:buscar', (e) => {
+    import('./telas/busca.js').then((m) => m.abrirBusca(e.detail?.consulta ?? ''));
+  });
+  // Clique em etiqueta (chip) em qualquer tela abre a busca com "#etiqueta". Botões dentro do chip (remover) não contam.
+  document.addEventListener('click', (e) => {
+    const etiqueta = e.target.closest?.('[data-etiqueta]');
+    if (!etiqueta || e.target.closest('button')) return;
+    window.dispatchEvent(new CustomEvent('estudos:buscar', { detail: { consulta: '#' + etiqueta.dataset.etiqueta } }));
+  });
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
