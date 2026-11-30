@@ -3,7 +3,7 @@
 
 const NOME = 'estudos';
 const VERSAO = 1;
-const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade'];
+export const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade'];
 
 let conexao = null;
 
@@ -21,6 +21,8 @@ function abrir() {
     req.onsuccess = () => resolver(req.result);
     req.onerror = () => rejeitar(req.error);
   });
+  // Falha ao abrir não fica grudada: a próxima chamada tenta de novo.
+  conexao.catch(() => { conexao = null; });
   return conexao;
 }
 

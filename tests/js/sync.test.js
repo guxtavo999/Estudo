@@ -51,6 +51,8 @@ test('aplicarMudancas: remota vence local quando o id não está na fila', () =>
   assert.equal(r.get('notas').get('n1').texto, 'novo');
 });
 
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
 function dbFalso() {
   const lojas = new Map();
   const meta = new Map();
@@ -58,8 +60,7 @@ function dbFalso() {
     if (!lojas.has(e)) lojas.set(e, new Map());
     return lojas.get(e);
   };
-  return {
-    lojas,
+  const obj = {
     async todos(e) { return [...loja(e).values()]; },
     async pegar(e, id) { return loja(e).get(id) ?? null; },
     async gravarLocal(e, linhas) { for (const l of linhas) loja(e).set(l.id, l); },
@@ -77,6 +78,12 @@ function dbFalso() {
     async printPendenteApagar(id) { loja('prints_pendentes').delete(id); },
     async printsPendentesTodos() { return [...loja('prints_pendentes').values()]; },
   };
+  // Cada operação cede a vez antes de rodar: deixa intercalar operações concorrentes de verdade.
+  for (const k of Object.keys(obj)) {
+    const f = obj[k];
+    obj[k] = async (...args) => { await tick(); return f(...args); };
+  }
+  return obj;
 }
 
 test('sincronizar: SemSessao mantém a fila e emite estudos:precisa-login', async () => {
@@ -164,4 +171,161 @@ test('sincronizar: duas chamadas simultâneas compartilham a mesma execução', 
   await s.salvar('notas', { id: 'n1', assunto_id: 'a1', texto: 'oi' });
   await Promise.all([s.sincronizar(), s.sincronizar()]);
   assert.equal(posts, 1);
+});
+
+test('C1: edição feita com o POST em curso sobrevive ao envio e ao pull', async () => {
+  const db = dbFalso();
+  let liberar;
+  const gate = new Promise((r) => { liberar = r; });
+  let chegou;
+  const postIniciado = new Promise((r) => { chegou = r; });
+  const chamar = async (caminho, opcoes) => {
+    if (opcoes?.metodo === 'POST') {
+      chegou();
+      await gate;
+      return { ok: true, rev_atual: 0, conflitos: [], rejeitados: [] };
+    }
+    return { ok: true, rev_atual: 9, mudancas: { notas: [{ id: 'n1', rev: 9, assunto_id: 'a1', texto: 'servidor', apagado_em: null }] } };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  await s.salvar('notas', { id: 'n1', assunto_id: 'a1', texto: 'v1' });
+  const envio = s.sincronizar();
+  await postIniciado;
+  await s.salvar('notas', { id: 'n1', texto: 'v2' });
+  liberar();
+  await envio;
+  const fila = await db.filaTodos();
+  assert.equal(fila.length, 1);
+  assert.equal(fila[0].campos.texto, 'v2');
+  assert.equal((await db.pegar('notas', 'n1')).texto, 'v2');
+});
+
+test('I1: salvar que ocorre durante o pull não é sobrescrito pelo servidor', async () => {
+  const db = dbFalso();
+  const chamar = async (caminho) => {
+    if (caminho.startsWith('./api/sync?')) {
+      return { ok: true, rev_atual: 9, mudancas: { notas: [{ id: 'n1', rev: 9, assunto_id: 'a1', texto: 'servidor', apagado_em: null }] } };
+    }
+    return { ok: true };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  let disparou = false;
+  let edicao = null;
+  const todosOriginal = db.todos;
+  db.todos = async (e) => {
+    if (!disparou) {
+      disparou = true;
+      edicao = s.salvar('notas', { id: 'n1', assunto_id: 'a1', texto: 'meu' });
+      await new Promise((r) => setTimeout(r, 20)); // o salvar termina antes de o pull gravar
+    }
+    return todosOriginal(e);
+  };
+  await s.sincronizar();
+  await edicao;
+  assert.equal((await db.pegar('notas', 'n1')).texto, 'meu');
+  assert.equal((await db.filaTodos()).length, 1);
+});
+
+test('I3: entidade desconhecida no pull é ignorada e o resto sincroniza', async () => {
+  const db = dbFalso();
+  const chamar = async (caminho) => {
+    if (caminho.startsWith('./api/sync?')) {
+      return {
+        ok: true,
+        rev_atual: 4,
+        mudancas: {
+          desconhecida: [{ id: 'x', rev: 4, apagado_em: null }],
+          notas: [{ id: 'n1', rev: 4, assunto_id: 'a1', texto: 'ok', apagado_em: null }],
+        },
+      };
+    }
+    return { ok: true };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  const r = await s.sincronizar();
+  assert.equal(r.recebidas, 1);
+  assert.equal((await db.pegar('notas', 'n1')).texto, 'ok');
+  assert.equal(await db.meta('rev'), 4);
+});
+
+test('print: envio ok remove a pendência e o pull não duplica a linha', async () => {
+  const db = dbFalso();
+  let idPrint;
+  const chamar = async (caminho) => {
+    if (caminho === './api/prints') return { ok: true, print: {} };
+    if (caminho.startsWith('./api/sync?')) {
+      return { ok: true, rev_atual: 5, mudancas: { prints: [{ id: idPrint, rev: 5, assunto_id: 'a1', ordem: 1, arquivo: 'x.jpg', apagado_em: null }] } };
+    }
+    return { ok: true };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  idPrint = await s.enviarPrint('a1', new Blob(['abc'], { type: 'image/jpeg' }), 1);
+  await s.sincronizar();
+  assert.equal((await db.printsPendentesTodos()).length, 0);
+  const locais = await db.todos('prints');
+  assert.equal(locais.length, 1);
+  assert.equal(locais[0].pendente, undefined);
+  assert.equal(locais[0].rev, 5);
+});
+
+test('print: 413 descarta o print e emite estudos:rejeitado com a mensagem do servidor', async () => {
+  const db = dbFalso();
+  const alvo = new EventTarget();
+  let evento = null;
+  alvo.addEventListener('estudos:rejeitado', (e) => { evento = e.detail; });
+  const chamar = async (caminho) => {
+    if (caminho === './api/prints') throw new ErroApi('A imagem passou de 8 MB.', 'imagem_grande', 413);
+    return { ok: true, rev_atual: 0, mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo, automatico: false });
+  const id = await s.enviarPrint('a1', new Blob(['abc']), 1);
+  await s.sincronizar();
+  assert.equal((await db.printsPendentesTodos()).length, 0);
+  assert.equal(await db.pegar('prints', id), null);
+  assert.equal(evento.entidade, 'prints');
+  assert.equal(evento.id, id);
+  assert.equal(evento.erro, 'A imagem passou de 8 MB.');
+});
+
+test('print: erro de rede mantém o print pendente', async () => {
+  const db = dbFalso();
+  const chamar = async (caminho) => {
+    if (caminho === './api/prints') throw new SemRede();
+    return { ok: true, rev_atual: 0, mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  const id = await s.enviarPrint('a1', new Blob(['abc']), 1);
+  await s.sincronizar();
+  assert.equal((await db.printsPendentesTodos()).length, 1);
+  assert.ok(await db.pegar('prints', id));
+});
+
+test('C1b: salvar entre a leitura e a escrita da remoção da fila não se perde', async () => {
+  const db = dbFalso();
+  const chamar = async (caminho, opcoes) => {
+    if (opcoes?.metodo === 'POST') return { ok: true, rev_atual: 0, conflitos: [], rejeitados: [] };
+    return { ok: true, rev_atual: 0, mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  await s.salvar('notas', { id: 'n1', assunto_id: 'a1', texto: 'v1' });
+  const originalTodos = db.filaTodos;
+  const originalGravar = db.filaGravar;
+  let leituras = 0;
+  let edicao = null;
+  db.filaTodos = async () => { leituras++; return originalTodos(); };
+  db.filaGravar = async (itens) => {
+    // Segunda leitura é a do tirarDaFila (depois do POST). A escrita dele fica pendente
+    // enquanto uma edição do usuário tenta gravar: sem a trava, a escrita stale apaga a edição.
+    if (leituras === 2 && edicao === null) {
+      edicao = s.salvar('notas', { id: 'n1', texto: 'v2' });
+      // Sem trava, a edição termina em poucos ticks e cai antes desta escrita stale; com trava, espera.
+      await Promise.race([edicao, new Promise((res) => setTimeout(res, 50))]);
+    }
+    return originalGravar(itens);
+  };
+  await s.sincronizar();
+  await edicao;
+  const fila = await originalTodos();
+  assert.equal(fila.length, 1);
+  assert.equal(fila[0].campos.texto, 'v2');
 });

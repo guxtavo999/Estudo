@@ -1,9 +1,12 @@
 // Escritas locais, fila offline e sincronização com o servidor.
 // chamar e db são injetáveis (criarSync) para testar sem rede nem IndexedDB.
 // Importar este módulo não tem efeito colateral: iniciarSincronizacao() liga os disparos.
+// Toda leitura-e-escrita da fila e das linhas locais passa por `trava` (uma fila de promessas),
+// mas nunca durante uma chamada de rede: salvar() não espera o POST terminar.
 
 import { chamar as chamarPadrao, SemSessao, SemRede, ErroApi } from './api.js';
 import * as dbPadrao from './db.js';
+import { ENTIDADES } from './db.js';
 import { uuid } from '../logica/uuid.js';
 
 const LOTE = 50;
@@ -58,6 +61,14 @@ export function criarSync({
   let emCurso = null;
   const ouvintes = new Set();
 
+  // Trava: cada operação roda depois da anterior terminar. Erro numa não derruba as seguintes.
+  let fimDaVez = Promise.resolve();
+  const trava = (fn) => {
+    const r = fimDaVez.then(fn);
+    fimDaVez = r.catch(() => {});
+    return r;
+  };
+
   const emitir = (nome, detalhe) => {
     const ev = new Event(nome);
     ev.detail = detalhe;
@@ -65,7 +76,7 @@ export function criarSync({
   };
   const avisar = () => { for (const fn of ouvintes) fn(); };
 
-  // Remove da fila só a versão que foi enviada (se o item mudou durante o envio, fica).
+  // Dentro da trava. Remove da fila só a versão enviada (se o item mudou durante o envio, fica).
   async function tirarDaFila(enviados) {
     const atual = await db.filaTodos();
     const restantes = atual.filter((f) => {
@@ -76,7 +87,7 @@ export function criarSync({
   }
 
   async function enviarFila() {
-    const fila = await db.filaTodos();
+    const fila = await trava(() => db.filaTodos());
     let enviadas = 0;
     for (let i = 0; i < fila.length; i += LOTE) {
       const lote = fila.slice(i, i + LOTE).map(({ entidade, id, campos, base_rev, apagar }) => ({
@@ -86,7 +97,7 @@ export function criarSync({
       for (const r of resposta.rejeitados ?? []) {
         emitir('estudos:rejeitado', { entidade: r.entidade, id: r.id, codigo: r.codigo, erro: r.erro });
       }
-      await tirarDaFila(lote);
+      await trava(() => tirarDaFila(lote));
       enviadas += lote.length;
     }
     return enviadas;
@@ -94,7 +105,8 @@ export function criarSync({
 
   async function enviarPrints() {
     let enviados = 0;
-    for (const p of await db.printsPendentesTodos()) {
+    const pendentes = await trava(() => db.printsPendentesTodos());
+    for (const p of pendentes) {
       const formulario = new FormData();
       formulario.append('id', p.id);
       formulario.append('assunto_id', p.assunto_id);
@@ -104,13 +116,15 @@ export function criarSync({
         await chamar('./api/prints', { metodo: 'POST', formulario });
       } catch (e) {
         if (!(e instanceof ErroApi) || !CODIGOS_PRINT_PERMANENTES.includes(e.status)) throw e;
-        await db.printPendenteApagar(p.id);
-        await db.apagarLocal('prints', p.id);
+        await trava(async () => {
+          await db.printPendenteApagar(p.id);
+          await db.apagarLocal('prints', p.id);
+        });
         emitir('estudos:rejeitado', { entidade: 'prints', id: p.id, codigo: e.codigo, erro: e.message });
         avisar();
         continue;
       }
-      await db.printPendenteApagar(p.id);
+      await trava(() => db.printPendenteApagar(p.id));
       enviados++;
     }
     return enviados;
@@ -119,24 +133,28 @@ export function criarSync({
   async function puxar() {
     const desde = (await db.meta('rev')) ?? 0;
     const resposta = await chamar(`./api/sync?desde=${desde}`);
+    // Entidade desconhecida pelo cliente é ignorada: não existe store para ela.
     const remotas = [];
     for (const [entidade, linhas] of Object.entries(resposta.mudancas ?? {})) {
+      if (!ENTIDADES.includes(entidade)) continue;
       for (const linha of linhas) remotas.push({ ...linha, entidade });
     }
-    const fila = await db.filaTodos();
-    const entidades = [...new Set(remotas.map((r) => r.entidade))];
-    const locais = new Map();
-    for (const e of entidades) {
-      locais.set(e, new Map((await db.todos(e)).map((l) => [l.id, l])));
-    }
-    const nova = aplicarMudancas(locais, remotas, fila);
-    for (const r of remotas) {
-      if (fila.some((f) => f.entidade === r.entidade && f.id === r.id)) continue;
-      const linha = nova.get(r.entidade)?.get(r.id);
-      if (linha) await db.gravarLocal(r.entidade, [linha]);
-      else await db.apagarLocal(r.entidade, r.id);
-    }
-    await db.meta('rev', resposta.rev_atual ?? desde);
+    await trava(async () => {
+      const fila = await db.filaTodos();
+      const entidades = [...new Set(remotas.map((r) => r.entidade))];
+      const locais = new Map();
+      for (const e of entidades) {
+        locais.set(e, new Map((await db.todos(e)).map((l) => [l.id, l])));
+      }
+      const nova = aplicarMudancas(locais, remotas, fila);
+      for (const r of remotas) {
+        if (fila.some((f) => f.entidade === r.entidade && f.id === r.id)) continue;
+        const linha = nova.get(r.entidade)?.get(r.id);
+        if (linha) await db.gravarLocal(r.entidade, [linha]);
+        else await db.apagarLocal(r.entidade, r.id);
+      }
+      await db.meta('rev', resposta.rev_atual ?? desde);
+    });
     return remotas.length;
   }
 
@@ -169,31 +187,38 @@ export function criarSync({
   async function salvar(entidade, campos) {
     const { id: idInformado, ...dados } = campos;
     const id = idInformado ?? uuid();
-    const anterior = await db.pegar(entidade, id);
-    const linha = { ...(anterior ?? {}), ...dados, id };
-    await db.gravarLocal(entidade, [linha]);
-    const base_rev = anterior?.rev ?? null;
-    const fila = await db.filaTodos();
-    await db.filaGravar(fundirFila(fila, { entidade, id, campos: dados, base_rev, apagar: false }));
+    const linha = await trava(async () => {
+      const anterior = await db.pegar(entidade, id);
+      const nova = { ...(anterior ?? {}), ...dados, id };
+      await db.gravarLocal(entidade, [nova]);
+      const base_rev = anterior?.rev ?? null;
+      const fila = await db.filaTodos();
+      await db.filaGravar(fundirFila(fila, { entidade, id, campos: dados, base_rev, apagar: false }));
+      return nova;
+    });
     avisar();
     if (automatico) sincronizar().catch(() => {});
     return linha;
   }
 
   async function apagar(entidade, id) {
-    const anterior = await db.pegar(entidade, id);
-    const base_rev = anterior?.rev ?? null;
-    const fila = await db.filaTodos();
-    await db.filaGravar(fundirFila(fila, { entidade, id, campos: {}, base_rev, apagar: true }));
-    await db.apagarLocal(entidade, id);
+    await trava(async () => {
+      const anterior = await db.pegar(entidade, id);
+      const base_rev = anterior?.rev ?? null;
+      const fila = await db.filaTodos();
+      await db.filaGravar(fundirFila(fila, { entidade, id, campos: {}, base_rev, apagar: true }));
+      await db.apagarLocal(entidade, id);
+    });
     avisar();
     if (automatico) sincronizar().catch(() => {});
   }
 
   async function enviarPrint(assuntoId, blob, ordem) {
     const id = uuid();
-    await db.printPendenteGravar({ id, assunto_id: assuntoId, ordem, blob });
-    await db.gravarLocal('prints', [{ id, assunto_id: assuntoId, ordem, pendente: true }]);
+    await trava(async () => {
+      await db.printPendenteGravar({ id, assunto_id: assuntoId, ordem, blob });
+      await db.gravarLocal('prints', [{ id, assunto_id: assuntoId, ordem, pendente: true }]);
+    });
     avisar();
     if (automatico) sincronizar().catch(() => {});
     return id;
