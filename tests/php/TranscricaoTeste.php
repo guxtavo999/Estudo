@@ -13,14 +13,21 @@ const TR_AGORA = 1800000000000; // múltiplo exato de 60 s: início de um minuto
 final class TrFalsoIa implements \Ia\IaCliente
 {
     public int $chamadas = 0;
+    public ?int $ultimoTimeout = null;
+    /** @var callable|null executado a cada chamada (ex.: avançar o relógio falso) */
+    public $aoChamar = null;
 
     public function __construct(private $resposta)
     {
     }
 
-    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000): string
+    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000, int $timeoutSeg = 30): string
     {
         $this->chamadas++;
+        $this->ultimoTimeout = $timeoutSeg;
+        if ($this->aoChamar !== null) {
+            ($this->aoChamar)($this->chamadas);
+        }
         $r = is_callable($this->resposta) ? ($this->resposta)($this->chamadas) : $this->resposta;
         if ($r instanceof \Throwable) {
             throw $r;
@@ -33,7 +40,10 @@ final class TrFalsoIa implements \Ia\IaCliente
 function trRelogio(int &$agora, bool $avanca = false): array
 {
     return [
-        fn(): int => $agora,
+        // function com use por referência: arrow fn copiaria o valor e o relógio nunca avançaria.
+        function () use (&$agora): int {
+            return $agora;
+        },
         function (int $ms) use (&$agora, $avanca): void {
             if ($avanca) {
                 $agora += $ms;
@@ -50,8 +60,15 @@ function trBanco(): \Db
     return $db;
 }
 
-function trPrint(\Db $db, string $id, int $criadoEm = 0): void
+// Cria a linha; com $comArquivo, grava também o arquivo da print em TR_PASTA (o caminho é checado antes da IA).
+function trPrint(\Db $db, string $id, int $criadoEm = 0, bool $comArquivo = true): void
 {
+    if ($comArquivo) {
+        if (!is_dir(TR_PASTA)) {
+            mkdir(TR_PASTA, 0777, true);
+        }
+        file_put_contents(TR_PASTA . '/' . $id . '.jpg', 'imagem-falsa');
+    }
     $db->pdo()->prepare("INSERT INTO prints (id, rev, criado_em, atualizado_em, assunto_id, arquivo, ordem, transcricao, tentativas)
         VALUES (?, 5, ?, ?, '55555555-5555-4555-8555-555555555555', ?, 0, 'pendente', 0)")
         ->execute([$id, $criadoEm, $criadoEm, $id . '.jpg']);
@@ -180,4 +197,95 @@ teste('groq: 429 com retry-after alto ou contador diario zerado e diario; senao 
     igual(true, \Ia\Groq::limite(['retry-after' => '200'])->diario);
     igual(true, \Ia\Groq::limite(['x-ratelimit-remaining-requests' => '0'])->diario);
     igual(false, \Ia\Groq::limite(['retry-after' => '20', 'x-ratelimit-remaining-requests' => '5'])->diario);
+});
+
+teste('roteador: limite diario bloqueia tambem o Gemini (3o pedido nao chega a nenhum provedor)', function () {
+    $db = trBanco();
+    $groq = new TrFalsoIa('ok');
+    $gemini = new TrFalsoIa('gemini');
+    $r = new \Ia\Roteador($db, $groq, $gemini, 2, 6000, fn() => TR_AGORA);
+    $r->conversar([['role' => 'user', 'content' => 'a']]);
+    $r->conversar([['role' => 'user', 'content' => 'b']]);
+    lanca(\Ia\IaLimite::class, fn() => $r->conversar([['role' => 'user', 'content' => 'c']]));
+    igual(2, $groq->chamadas, 'groq so nos dois primeiros');
+    igual(0, $gemini->chamadas, 'gemini nunca chamado apos o limite');
+});
+
+teste('roteador: Groq esgotado no dia pula o Groq e usa o Gemini', function () {
+    $db = trBanco();
+    $dia = gmdate('Y-m-d', intdiv(TR_AGORA, 1000));
+    $db->pdo()->prepare('INSERT INTO uso_ia (dia, pedidos, esgotado) VALUES (?, 0, 1)')->execute([$dia]);
+    $groq = new TrFalsoIa('groq');
+    $gemini = new TrFalsoIa('gemini');
+    $r = new \Ia\Roteador($db, $groq, $gemini, 900, 6000, fn() => TR_AGORA);
+    igual('gemini', $r->conversar([['role' => 'user', 'content' => 'x']]));
+    igual(0, $groq->chamadas, 'groq nao chamado');
+});
+
+teste('transcricao: Groq esgotado sem Gemini para o dia sem chamar a IA', function () {
+    $db = trBanco();
+    trPrint($db, TR_ID);
+    $dia = gmdate('Y-m-d', intdiv(TR_AGORA, 1000));
+    $db->pdo()->prepare('INSERT INTO uso_ia (dia, pedidos, esgotado) VALUES (?, 0, 1)')->execute([$dia]);
+    $ia = new TrFalsoIa('texto');
+    $agora = TR_AGORA;
+    $t = trTranscricao($db, $ia, 100000, $agora);
+    igual('diario', $t->processar(50)['parouPorLimite']);
+    igual(0, $ia->chamadas);
+});
+
+teste('transcricao: Groq esgotado com Gemini continua transcrevendo', function () {
+    $db = trBanco();
+    trPrint($db, TR_ID);
+    $dia = gmdate('Y-m-d', intdiv(TR_AGORA, 1000));
+    $db->pdo()->prepare('INSERT INTO uso_ia (dia, pedidos, esgotado) VALUES (?, 0, 1)')->execute([$dia]);
+    $ia = new TrFalsoIa('texto');
+    $agora = TR_AGORA;
+    [$relogio, $dormir] = trRelogio($agora);
+    $t = new \Ia\Transcricao($db, $ia, TR_PASTA, 100000, $relogio, $dormir, true);
+    $r = $t->processar(50);
+    igual(1, $r['feitas']);
+    igual(null, $r['parouPorLimite']);
+});
+
+teste('transcricao: timeout da requisicao e min(30, tempo restante)', function () {
+    $db = trBanco();
+    trPrint($db, 'aaaaaaaa-aaaa-4aaa-8aaa-000000000011', 1);
+    $agora = TR_AGORA;
+    $ia = new TrFalsoIa('texto');
+    [$relogio, $dormir] = trRelogio($agora);
+    $t = new \Ia\Transcricao($db, $ia, TR_PASTA, 100000, $relogio, $dormir);
+    $t->processar(20);
+    igual(20, $ia->ultimoTimeout, 'restante 20 s');
+    trPrint($db, 'aaaaaaaa-aaaa-4aaa-8aaa-000000000012', 2);
+    $t->processar(120);
+    igual(30, $ia->ultimoTimeout, 'teto de 30 s');
+});
+
+teste('transcricao: nao comeca print com menos de 10 s restantes', function () {
+    $db = trBanco();
+    trPrint($db, 'aaaaaaaa-aaaa-4aaa-8aaa-000000000021', 1);
+    trPrint($db, 'aaaaaaaa-aaaa-4aaa-8aaa-000000000022', 2);
+    $agora = TR_AGORA;
+    [$relogio, $dormir] = trRelogio($agora);
+    $ia = new TrFalsoIa('texto');
+    $ia->aoChamar = function () use (&$agora) {
+        $agora += 35000;
+    };
+    $t = new \Ia\Transcricao($db, $ia, TR_PASTA, 100000, $relogio, $dormir);
+    $r = $t->processar(40);
+    igual(1, $ia->chamadas, 'segunda print nao comeca com 5 s restantes');
+    igual(1, $r['feitas']);
+    igual('pendente', trLinha($db, 'aaaaaaaa-aaaa-4aaa-8aaa-000000000022')['transcricao']);
+});
+
+teste('transcricao: arquivo da print ausente vira falhou sem chamar a IA', function () {
+    $db = trBanco();
+    trPrint($db, 'aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff', 1, false);
+    $ia = new TrFalsoIa('texto');
+    $t = trTranscricao($db, $ia);
+    $r = $t->processar(50);
+    igual(0, $ia->chamadas, 'sem chamada a IA');
+    igual('falhou', trLinha($db, 'aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff')['transcricao']);
+    igual(1, $r['falhas']);
 });

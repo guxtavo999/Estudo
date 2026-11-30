@@ -10,8 +10,6 @@ require_once __DIR__ . '/Groq.php';
 // HTTP injetado igual ao Groq: buscarHttp(array $pedido): array{status:int, corpo:string, cabecalhos:array<string,string>}.
 final class Gemini implements IaCliente
 {
-    private const TEMPO_LIMITE_S = 45;
-
     /** @var callable(array): array */
     private $buscarHttp;
 
@@ -20,7 +18,7 @@ final class Gemini implements IaCliente
         $this->buscarHttp = $buscarHttp ?? fn(array $pedido): array => self::enviarPadrao($pedido);
     }
 
-    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000): string
+    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000, int $timeoutSeg = 30): string
     {
         $partes = [];
         foreach ($mensagens as $m) {
@@ -40,6 +38,7 @@ final class Gemini implements IaCliente
             'url' => $url,
             'cabecalhos' => ['x-goog-api-key: ' . $this->chave, 'Content-Type: application/json'],
             'corpo' => json_encode($corpo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'timeout' => $timeoutSeg,
         ]);
         return self::interpretar($resposta);
     }
@@ -73,7 +72,7 @@ final class Gemini implements IaCliente
             CURLOPT_HTTPHEADER => $pedido['cabecalhos'],
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_TIMEOUT => self::TEMPO_LIMITE_S,
+            CURLOPT_TIMEOUT => (int) ($pedido['timeout'] ?? 30),
             CURLOPT_RETURNTRANSFER => true,
         ]);
         $corpo = curl_exec($ch);

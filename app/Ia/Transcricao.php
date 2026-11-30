@@ -14,6 +14,8 @@ final class Transcricao
 {
     private const PROMPT = 'Transcreva todo o texto visível nesta imagem, na ordem de leitura. Mantenha código exatamente como está. Responda só com o texto, sem comentários. Se não houver texto, responda vazio.';
     private const TENTATIVAS_MAX = 3;
+    private const TIMEOUT_MAX_S = 30;
+    private const MARGEM_MS = 10000;
 
     /** @var callable(): int */
     private $relogio;
@@ -29,6 +31,8 @@ final class Transcricao
         int $limiteTokensMin = 6000,
         ?callable $relogio = null,
         ?callable $dormir = null,
+        // true quando há Gemini: o Groq esgotado não para o dia, o Roteador segue pelo Gemini.
+        private bool $comFallback = false,
     ) {
         $this->relogio = $relogio ?? fn(): int => (int) floor(microtime(true) * 1000);
         $this->dormir = $dormir ?? function (int $ms): void {
@@ -47,11 +51,14 @@ final class Transcricao
         $inicio = ($this->relogio)();
         $limiteMs = $segundosMax * 1000;
 
-        if ($this->diarioEsgotado()) {
+        if (!$this->comFallback && $this->diarioEsgotado()) {
             return ['feitas' => 0, 'falhas' => 0, 'parouPorLimite' => 'diario'];
         }
 
-        while (($this->relogio)() - $inicio < $limiteMs) {
+        while (($restante = $limiteMs - (($this->relogio)() - $inicio)) > 0) {
+            if ($restante < self::MARGEM_MS) {
+                break; // pouco tempo: não começa uma print que pode estourar o limite
+            }
             $id = $this->proximaPendente();
             if ($id === null) {
                 break;
@@ -72,7 +79,7 @@ final class Transcricao
                 continue;
             }
             try {
-                $this->transcreverUma($id);
+                $this->transcreverUma($id, min(self::TIMEOUT_MAX_S, intdiv($restante, 1000)));
                 $feitas++;
             } catch (IaLimite $e) {
                 $parou = $e->diario ? 'diario' : 'minuto';
@@ -88,15 +95,20 @@ final class Transcricao
     }
 
     // Uma print: sucesso grava o texto; IaErro conta tentativa (3 → falhou) e relança; IaLimite relança sem contar.
-    public function transcreverUma(string $printId): void
+    public function transcreverUma(string $printId, int $timeoutSeg = self::TIMEOUT_MAX_S): void
     {
         $linha = $this->linha($printId);
         if ($linha === null || $linha['apagado_em'] !== null || $linha['transcricao'] !== 'pendente') {
             return;
         }
+        $caminho = $this->prints->caminhoArquivo($printId);
+        if (!is_file($caminho) || !is_readable($caminho)) {
+            // Arquivo sumiu: falha direto, sem chamar a IA e sem warning do PHP.
+            $this->marcarFalhou($printId);
+            throw new IaErro('Arquivo do print não encontrado.');
+        }
         try {
-            $caminho = $this->prints->caminhoArquivo($printId);
-            $texto = $this->ia->conversar([['role' => 'user', 'content' => self::PROMPT]], [$caminho], false, 1000);
+            $texto = $this->ia->conversar([['role' => 'user', 'content' => self::PROMPT]], [$caminho], false, 1000, $timeoutSeg);
         } catch (IaLimite $e) {
             throw $e; // 429 não gasta tokens nem conta tentativa
         } catch (\Throwable $e) {
@@ -110,6 +122,16 @@ final class Transcricao
             $this->db->pdo()->prepare(
                 "UPDATE prints SET texto_extraido = ?, transcricao = 'feita', rev = ?, atualizado_em = ? WHERE id = ?"
             )->execute([$texto, $rev, $this->db->agoraMs(), $printId]);
+        });
+    }
+
+    private function marcarFalhou(string $printId): void
+    {
+        $this->db->transacao(function () use ($printId) {
+            $rev = $this->db->proximoRev();
+            $this->db->pdo()->prepare(
+                "UPDATE prints SET transcricao = 'falhou', rev = ?, atualizado_em = ? WHERE id = ?"
+            )->execute([$rev, $this->db->agoraMs(), $printId]);
         });
     }
 

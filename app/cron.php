@@ -42,7 +42,7 @@ $gemini = empty($config['GEMINI_KEY'])
 $roteador = new Ia\Roteador($db, $groq, $gemini, (int) ($config['IA_LIMITE_DIA'] ?? 900), (int) ($config['IA_TOKENS_MIN'] ?? 6000));
 $pastaPrints = $config['PASTA_PRINTS'] ?? $dados . '/prints';
 
-$transcricao = new Ia\Transcricao($db, $roteador, $pastaPrints, (int) ($config['IA_TOKENS_MIN'] ?? 6000));
+$transcricao = new Ia\Transcricao($db, $roteador, $pastaPrints, (int) ($config['IA_TOKENS_MIN'] ?? 6000), null, null, $gemini !== null);
 $resultado = $transcricao->processar(CRON_SEGUNDOS);
 
 echo json_encode($resultado, JSON_UNESCAPED_UNICODE) . "\n";

@@ -9,7 +9,6 @@ require_once __DIR__ . '/Cliente.php';
 final class Groq implements IaCliente
 {
     public const URL = 'https://api.groq.com/openai/v1/chat/completions';
-    private const TEMPO_LIMITE_S = 45;
 
     /** @var callable(array): array */
     private $buscarHttp;
@@ -19,7 +18,7 @@ final class Groq implements IaCliente
         $this->buscarHttp = $buscarHttp ?? fn(array $pedido): array => self::enviarPadrao($pedido);
     }
 
-    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000): string
+    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000, int $timeoutSeg = 30): string
     {
         $corpo = ['model' => $this->modelo, 'messages' => self::montarMensagens($mensagens, $imagens), 'max_tokens' => $maxTokens];
         if ($json) {
@@ -29,6 +28,7 @@ final class Groq implements IaCliente
             'url' => self::URL,
             'cabecalhos' => ['Authorization: Bearer ' . $this->chave, 'Content-Type: application/json'],
             'corpo' => json_encode($corpo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'timeout' => $timeoutSeg,
         ]);
         return self::interpretar($resposta);
     }
@@ -93,7 +93,7 @@ final class Groq implements IaCliente
             CURLOPT_HTTPHEADER => $pedido['cabecalhos'],
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_TIMEOUT => self::TEMPO_LIMITE_S,
+            CURLOPT_TIMEOUT => (int) ($pedido['timeout'] ?? 30),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HEADERFUNCTION => function ($ch, string $linha) use (&$cabecalhos): int {
                 if (str_contains($linha, ':')) {

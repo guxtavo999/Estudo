@@ -73,15 +73,18 @@ final class Roteador implements IaCliente
         $this->orcamento = new Orcamento($db, $limiteTokensMin, $this->relogio);
     }
 
-    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000): string
+    // IA_LIMITE_DIA bloqueia todos os provedores. uso_ia.esgotado = Groq esgotado hoje: pula o Groq e usa o Gemini, se houver.
+    public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000, int $timeoutSeg = 30): string
     {
         $dia = gmdate('Y-m-d', intdiv(($this->relogio)(), 1000));
-        $pedidos = $this->contarPedido($dia);
-        $diarioEsgotado = $pedidos['esgotado'] === 1 || $pedidos['pedidos'] > $this->limiteDia;
+        $uso = $this->contarPedido($dia);
+        if ($uso['pedidos'] > $this->limiteDia) {
+            throw new IaLimite(true, 0);
+        }
 
-        if (!$diarioEsgotado) {
+        if ($uso['esgotado'] === 0) {
             try {
-                return $this->groq->conversar($mensagens, $imagens, $json, $maxTokens);
+                return $this->groq->conversar($mensagens, $imagens, $json, $maxTokens, $timeoutSeg);
             } catch (IaLimite | IaErro $e) {
                 if ($e instanceof IaLimite && $e->diario) {
                     $this->marcarEsgotado($dia);
@@ -94,7 +97,7 @@ final class Roteador implements IaCliente
         if ($this->gemini === null) {
             throw new IaLimite(true, 0);
         }
-        return $this->gemini->conversar($mensagens, $imagens, $json, $maxTokens);
+        return $this->gemini->conversar($mensagens, $imagens, $json, $maxTokens, $timeoutSeg);
     }
 
     public function podeGastar(int $tokens): bool
