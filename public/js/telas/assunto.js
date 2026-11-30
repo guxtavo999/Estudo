@@ -8,6 +8,7 @@ import { reduzirImagem } from '../logica/imagem.js';
 import { montarPilha } from '../ui/pilha.js';
 import { abrirVisualizador } from '../ui/visualizador.js';
 import { diaLocal } from './inicio-dados.js';
+import { uuid } from '../logica/uuid.js';
 
 export const id = 'assunto';
 
@@ -102,7 +103,7 @@ export function novaOrdem(notas, de, para) {
 
 // Uma nota: área de leitura (marcação renderizada) que vira campo de texto ao clicar.
 // Autosave 600 ms depois da última tecla; `pendentes` guarda o envio que ainda não saiu.
-function linhaNota(nota, i, total, { pendentes, reordenar, arrastar }) {
+function linhaNota(nota, i, total, { pendentes, reordenar, arrastar, focar = false }) {
   const campo = el('textarea', { classe: 'nota-campo', rows: '3', hidden: true, 'aria-label': `Texto da nota ${i + 1}` });
   campo.value = nota.texto ?? '';
   const leitura = el('div', { classe: 'nota-texto', tabindex: '0', role: 'button', 'aria-label': `Editar nota ${i + 1}` });
@@ -144,13 +145,15 @@ function linhaNota(nota, i, total, { pendentes, reordenar, arrastar }) {
   linha.addEventListener('dragstart', (e) => { arrastar.de = i; e.dataTransfer?.setData('text/plain', nota.id); });
   linha.addEventListener('dragover', (e) => e.preventDefault());
   linha.addEventListener('drop', (e) => { e.preventDefault(); if (arrastar.de != null) reordenar(arrastar.de, i); arrastar.de = null; });
+  // Nota recém-criada abre já em edição, com o cursor nela (depois que o nó entrar no DOM).
+  if (focar) setTimeout(abrir, 0);
   return linha;
 }
 
 // Print enviado: arquivo do servidor. Pendente: blob local por URL de objeto (revogada na limpeza).
 const urlDoServidor = (pid) => `./api/prints/${encodeURIComponent(pid)}/arquivo`;
 
-async function srcDoPrint(p, urls) {
+export async function srcDoPrint(p, urls) {
   if (!p.pendente) return urlDoServidor(p.id);
   if (urls.has(p.id)) return urls.get(p.id);
   const registro = await db.printPendentePegar(p.id);
@@ -209,6 +212,7 @@ export async function montar(alvo, params = {}) {
   const arrastar = { de: null };
   const urls = new Map(); // id do print pendente -> URL de objeto
   let ultimoPrints = []; // prints atuais, usados por colar e soltar
+  let focarNova = null; // id da nota recém-criada que deve abrir em edição
   const parar = [];
 
   // Enquanto uma nota está sendo digitada, a tela não é refeita (o campo perderia o foco).
@@ -223,7 +227,9 @@ export async function montar(alvo, params = {}) {
   async function criarNota(assuntoId, notas) {
     try {
       const ordem = notas.reduce((max, n) => Math.max(max, n.ordem ?? 0), -1) + 1;
-      await salvar('notas', { assunto_id: assuntoId, texto: '', ordem });
+      const idNova = uuid();
+      focarNova = idNova; // definido antes do salvar: a redesenhada que ele dispara já abre a nota
+      await salvar('notas', { id: idNova, assunto_id: assuntoId, texto: '', ordem });
       await salvar('atividade', { id: diaLocal(new Date()) }).catch(() => {});
     } catch {
       aviso('Não foi possível criar a nota.', 'erro');
@@ -244,6 +250,9 @@ export async function montar(alvo, params = {}) {
     })))).filter((p) => p.src);
     ultimoPrints = dados.prints;
     if (params.vigente && !params.vigente()) return;
+    // Só consome quando a nota já está nos dados: uma renderização antiga não gasta o foco.
+    const idFocar = dados.notas.some((n) => n.id === focarNova) ? focarNova : null;
+    if (idFocar) focarNova = null;
     const areaPilha = el('div', { classe: 'pilha-area' });
     montarPilha(areaPilha, itensPrint, {
       aoAbrir: (i) => abrirVisualizador(itensPrint, i, { aoApagar: (p) => apagarPrint(p).catch(() => aviso('Não foi possível apagar o print.', 'erro')) }),
@@ -264,6 +273,7 @@ export async function montar(alvo, params = {}) {
           pendentes,
           reordenar: (de, para) => reordenar(dados.notas, de, para),
           arrastar,
+          focar: n.id === idFocar,
         })),
       ]),
       el('section', { classe: 'prints', 'aria-label': 'Prints' }, [

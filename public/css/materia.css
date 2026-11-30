@@ -54,30 +54,79 @@
 
 .grade-assuntos {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 
-.mat-assunto {
-  display: block;
+/* Bloco de assunto (protótipo): texto à esquerda, pilha de prints à direita. */
+.assunto-bloco {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 26px;
   background: var(--mesa);
   border-radius: 18px;
-  padding: 20px 24px;
+  padding: 24px 26px;
+  align-items: start;
+}
+
+.assunto-bloco h3 {
+  font-size: 22px;
+}
+
+.assunto-bloco h3 a {
   text-decoration: none;
   min-height: var(--toque);
+  display: inline-flex;
+  align-items: center;
 }
 
-.mat-assunto:hover {
-  background: var(--mesa2);
+.assunto-bloco h3 a:hover {
+  text-decoration: underline;
 }
 
-.mat-assunto h3 {
-  font-size: 20px;
+.assunto-bloco .etq span {
+  font-size: 12px;
+  color: var(--prog);
+  background: #4fd1c51a;
+  padding: 3px 9px;
+  border-radius: 20px;
 }
 
-.mat-assunto p {
+.assunto-bloco .nota {
+  margin-top: 10px;
+}
+
+.mais-notas {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--toque);
   color: var(--suave);
   font-size: 13px;
-  margin-top: 4px;
+  text-decoration: none;
+}
+
+.mais-notas:hover {
+  text-decoration: underline;
+}
+
+.bloco-pilha {
+  min-width: 0;
+}
+
+.mat-cor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--suave);
+  font-size: 13px;
+}
+
+.mat-cor input[type="color"] {
+  width: 36px;
+  height: 36px;
+}
+
+.cab-mat-texto .dica-colar {
+  margin: 8px 0 0;
 }
 
 .perigo {
@@ -283,7 +332,7 @@
 }
 
 .pilha-area {
-  min-height: 210px;
+  min-width: 0;
 }
 
 .pilha {
@@ -354,24 +403,29 @@
   border-radius: 20px;
 }
 
-/* Leque: fotos lado a lado, sem sobrepor. */
+/* Leque: fotos lado a lado com leve inclinação, quebrando linha quando faltar espaço. */
 .pilha.aberto {
   height: auto;
-  min-height: 230px;
+  max-width: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 18px;
-  align-items: flex-start;
+  gap: 22px 18px;
+  align-items: center;
+  padding: 10px 0 4px;
 }
 
 .pilha.aberto .shot {
   position: relative;
   left: auto;
   top: auto;
-  width: 240px;
-  height: 170px;
-  transform: none !important;
+  width: 230px;
+  height: 160px;
+  flex: 0 0 auto;
 }
+
+.pilha.aberto .shot:nth-child(n) { transform: rotate(-2deg); }
+.pilha.aberto .shot:nth-child(2n) { transform: rotate(1.5deg); }
+.pilha.aberto .shot:nth-child(3n) { transform: rotate(-0.5deg) translateY(6px); }
 
 .pilha.aberto .contador,
 .pilha.aberto .dica {
@@ -461,11 +515,18 @@
     width: 230px;
   }
 
-  .pilha.aberto .shot {
-    width: 100%;
+  .pilha.aberto {
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .mat-assunto {
-    padding: 18px;
+  .pilha.aberto .shot {
+    width: 100%;
+    height: 190px;
+  }
+
+  .assunto-bloco {
+    grid-template-columns: 1fr;
+    padding: 20px;
   }
 }

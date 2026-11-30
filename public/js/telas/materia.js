@@ -1,24 +1,61 @@
-// Tela Matéria: cabeçalho (nome, cor, apagar) e lista de assuntos com contagem de notas e prints.
+// Tela Matéria: cabeçalho (nome, cor, apagar) e um bloco por assunto, como no protótipo:
+// título, etiquetas, as duas primeiras notas e a pilha de prints (clicar abre o assunto).
 import * as db from '../dados/db.js';
 import { salvar, apagar, aoMudar } from '../dados/sync.js';
 import { el, corSegura, plural } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
+import { montarPilha } from '../ui/pilha.js';
+import { renderMarcacao } from '../logica/marcacao.js';
 import { diaLocal } from './inicio-dados.js';
+import { srcDoPrint, lerEtiquetas } from './assunto.js';
 
 export const id = 'materia';
 
 const vivos = (lista) => lista.filter((l) => l.apagado_em == null);
+const porOrdem = (a, b) => (a.ordem ?? 0) - (b.ordem ?? 0);
+
+async function carregar() {
+  const [materias, assuntos, notas, prints] = await Promise.all(
+    ['materias', 'assuntos', 'notas', 'prints'].map((e) => db.todos(e)),
+  );
+  return { materias: vivos(materias), assuntos: vivos(assuntos), notas: vivos(notas), prints: vivos(prints) };
+}
+
+// Nota como folha pautada. O HTML vem só de renderMarcacao (texto do usuário já escapado).
+function notaDoBloco(nota) {
+  const corpo = el('div', { classe: 'nota-texto' });
+  corpo.innerHTML = renderMarcacao(nota.texto ?? '');
+  return el('div', { classe: 'nota' }, [corpo]);
+}
+
+async function blocoAssunto(a, dados, urls) {
+  const href = `#assunto/${encodeURIComponent(a.id)}`;
+  const notas = dados.notas.filter((n) => n.assunto_id === a.id).sort(porOrdem);
+  const prints = await Promise.all(dados.prints
+    .filter((p) => p.assunto_id === a.id)
+    .sort(porOrdem)
+    .map(async (p) => ({ id: p.id, pendente: !!p.pendente, texto_extraido: p.texto_extraido, src: await srcDoPrint(p, urls) })));
+
+  const pilhaArea = el('div', { classe: 'bloco-pilha' });
+  montarPilha(pilhaArea, prints.filter((p) => p.src), { espalhar: false, aoAbrir: () => { location.hash = href; } });
+
+  return el('article', { classe: 'assunto-bloco' }, [
+    el('div', { classe: 'assunto-bloco-texto' }, [
+      el('h3', {}, [el('a', { href, texto: a.titulo || 'Sem título' })]),
+      lerEtiquetas(a.etiquetas).length
+        ? el('div', { classe: 'etq' }, lerEtiquetas(a.etiquetas).map((t) => el('span', { texto: '#' + t })))
+        : null,
+      ...notas.slice(0, 2).map(notaDoBloco),
+      notas.length > 2 ? el('a', { classe: 'mais-notas', href, texto: `+ ${plural(notas.length - 2, 'nota', 'notas')}` }) : null,
+    ]),
+    pilhaArea,
+  ]);
+}
 
 export async function montar(alvo, params = {}) {
   let ativo = true;
   let versao = 0;
-
-  async function carregar() {
-    const [materias, assuntos, notas, prints] = await Promise.all(
-      ['materias', 'assuntos', 'notas', 'prints'].map((e) => db.todos(e)),
-    );
-    return { materias: vivos(materias), assuntos: vivos(assuntos), notas: vivos(notas), prints: vivos(prints) };
-  }
+  const urls = new Map();
 
   async function desenhar() {
     const minha = ++versao;
@@ -30,22 +67,12 @@ export async function montar(alvo, params = {}) {
       alvo.replaceChildren(el('p', { classe: 'vazio', texto: 'Matéria não encontrada.' }));
       return;
     }
-    const assuntos = dados.assuntos
-      .filter((a) => a.materia_id === materia.id)
-      .sort((a, b) => (a.criado_em ?? 0) - (b.criado_em ?? 0));
-
-    const cartaAssunto = (a) => {
-      const notas = dados.notas.filter((n) => n.assunto_id === a.id);
-      const prints = dados.prints.filter((p) => p.assunto_id === a.id);
-      return el('a', { classe: 'mat-assunto', href: `#assunto/${encodeURIComponent(a.id)}` }, [
-        el('h3', { texto: a.titulo || 'Sem título' }),
-        el('p', { texto: `${plural(notas.length, 'nota', 'notas')}, ${plural(prints.length, 'print', 'prints')}` }),
-      ]);
-    };
+    const assuntos = dados.assuntos.filter((a) => a.materia_id === materia.id).sort((a, b) => (a.criado_em ?? 0) - (b.criado_em ?? 0));
+    const blocos = await Promise.all(assuntos.map((a) => blocoAssunto(a, dados, urls)));
+    if (!ativo || minha !== versao || (params.vigente && !params.vigente())) return;
 
     const nome = el('input', {
-      classe: 'mat-nome', type: 'text', value: materia.nome, maxlength: '120',
-      'aria-label': 'Nome da matéria',
+      classe: 'mat-nome', type: 'text', value: materia.nome, maxlength: '120', 'aria-label': 'Nome da matéria',
     });
     nome.addEventListener('change', () => {
       const novo = nome.value.trim();
@@ -58,19 +85,23 @@ export async function montar(alvo, params = {}) {
       salvar('materias', { id: materia.id, cor: cor.value }).catch(() => aviso('Não foi possível trocar a cor.', 'erro'));
     });
 
-    const novoAssunto = el('button', { classe: 'btn-sec', type: 'button', texto: 'Novo assunto', onclick: () => criarAssunto(materia.id) });
-    const apagarMateria = el('button', { classe: 'btn-sec perigo', type: 'button', texto: 'Apagar matéria', onclick: () => apagarSeVazia(materia, assuntos.length) });
-
     alvo.replaceChildren(
       el('div', { classe: 'cab-mat' }, [
         el('div', { classe: 'cab-mat-texto' }, [
           el('p', { classe: 'oi', texto: 'Matéria' }),
-          el('div', { classe: 'mat-titulo' }, [cor, nome]),
+          el('div', { classe: 'mat-titulo' }, [
+            el('label', { classe: 'mat-cor' }, [el('span', { texto: 'Cor' }), cor]),
+            nome,
+          ]),
+          el('p', { classe: 'dica-colar', texto: 'Toque no nome para renomear. Ao sair do campo, a mudança é salva.' }),
         ]),
-        el('div', { classe: 'acoes' }, [novoAssunto, apagarMateria]),
+        el('div', { classe: 'acoes' }, [
+          el('button', { classe: 'btn-sec', type: 'button', texto: 'Novo assunto', onclick: () => criarAssunto(materia.id) }),
+          el('button', { classe: 'btn-sec perigo', type: 'button', texto: 'Apagar matéria', onclick: () => apagarSeVazia(materia, assuntos.length) }),
+        ]),
       ]),
-      assuntos.length
-        ? el('div', { classe: 'grade-assuntos' }, assuntos.map(cartaAssunto))
+      blocos.length
+        ? el('div', { classe: 'grade-assuntos' }, blocos)
         : el('p', { classe: 'vazio', texto: 'Nenhum assunto ainda. Crie o primeiro com "Novo assunto".' }),
     );
   }
@@ -104,5 +135,7 @@ export async function montar(alvo, params = {}) {
   return () => {
     ativo = false;
     parar();
+    for (const url of urls.values()) URL.revokeObjectURL(url);
+    urls.clear();
   };
 }
