@@ -1,0 +1,336 @@
+/* Tela Revisão. Visual do protótipo (mockups/estilo.css, seção REVISÃO). */
+.rev-corpo {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.rev-topo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.prog-rev {
+  flex: 1;
+  height: 10px;
+  background: var(--mesa);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.prog-rev span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--prog), var(--ing));
+  border-radius: 10px;
+  transition: width 0.4s ease;
+}
+
+.palco {
+  perspective: 1400px;
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+.flash {
+  width: min(560px, 100%);
+  height: 320px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.4, 1);
+}
+.flash.virada {
+  transform: rotateY(180deg);
+}
+.flash[role="button"] {
+  cursor: pointer;
+}
+.flash[role="button"]:focus-visible {
+  outline: 3px solid var(--prog);
+  outline-offset: 6px;
+  border-radius: 22px;
+}
+.face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 22px;
+  padding: 30px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+}
+.frente {
+  background: var(--papel);
+  color: var(--tinta);
+  box-shadow: 0 30px 60px -20px #000c;
+}
+.verso {
+  background: #d6f7f3;
+  color: var(--tinta);
+  transform: rotateY(180deg);
+}
+.face small {
+  font-size: 13px;
+  color: #6b6e9c;
+}
+.face h2 {
+  font-size: 26px;
+  line-height: 1.2;
+  margin: auto 0;
+}
+.face p {
+  font-size: 17px;
+  line-height: 1.5;
+  margin: auto 0;
+}
+.face .vire {
+  font-size: 13px;
+  color: #8a8cb8;
+  text-align: center;
+  margin-top: auto;
+}
+
+.alternativas {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+}
+.alt {
+  width: 100%;
+  min-height: var(--toque);
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #c9ccef;
+  background: #fff;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.alt:disabled {
+  cursor: default;
+}
+.alt.certa {
+  background: var(--acertei);
+  border-color: var(--prog);
+}
+.alt.errada {
+  background: var(--errei);
+  border-color: var(--erro);
+}
+
+.respostas {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.respostas button {
+  min-height: var(--toque);
+  min-width: 130px;
+  padding: 14px 22px;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--tinta);
+  border: 0;
+  cursor: pointer;
+}
+.respostas button span {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.respostas .errei { background: var(--errei); }
+.respostas .dificil { background: var(--dificil); }
+.respostas .acertei { background: var(--acertei); }
+.respostas button:focus-visible {
+  outline: 3px solid var(--papel);
+  outline-offset: 3px;
+}
+
+.rev-menu {
+  align-self: end;
+  position: relative;
+}
+.rev-menu-btn {
+  min-width: var(--toque);
+  min-height: var(--toque);
+  border-radius: 12px;
+  border: 1px solid var(--linha);
+  background: var(--mesa2);
+  color: var(--papel);
+  font-size: 20px;
+  cursor: pointer;
+}
+.rev-menu-lista {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  display: grid;
+  min-width: 180px;
+  background: var(--papel);
+  color: var(--tinta);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 20px 40px -12px #000c;
+  z-index: 5;
+}
+.rev-menu-lista button {
+  min-height: var(--toque);
+  text-align: left;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.rev-menu-lista button:hover,
+.rev-menu-lista button:focus-visible {
+  background: #e5e7ff;
+}
+.rev-menu-lista .perigo {
+  color: #a0102c;
+}
+
+.rev-editar {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 12px;
+  background: var(--papel);
+  color: var(--tinta);
+  border-radius: 18px;
+  padding: 22px;
+}
+.rev-campo {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: #6b6e9c;
+}
+.rev-campo textarea,
+.rev-campo input {
+  font: inherit;
+  font-size: 15px;
+  color: var(--tinta);
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #c9ccef;
+  resize: vertical;
+}
+.rev-editar .acoes {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rev-fim {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  text-align: center;
+  padding-top: 40px;
+}
+
+/* Confete: só aparece sem prefers-reduced-motion (efeitos.js não cria a camada com movimento reduzido). */
+.confete {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 60;
+}
+.confete i {
+  position: absolute;
+  top: -12px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation-name: queda;
+  animation-timing-function: ease-in;
+  animation-fill-mode: both;
+}
+@keyframes queda {
+  to {
+    transform: translateY(110vh) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+/* Painel de geração (Assunto e Matéria) e cards que aparecem um a um. */
+.gerar-painel {
+  display: grid;
+  gap: 10px;
+}
+.gerar-painel:empty {
+  display: none;
+}
+.gerar-painel .erro {
+  color: var(--erro);
+}
+.cartas-novas {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.carta-nova {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--mesa2);
+  color: var(--papel);
+  animation: surgir 0.4s ease both;
+}
+.carta-nova-tipo {
+  font-size: 12px;
+  color: var(--suave);
+}
+@keyframes surgir {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .flash {
+    height: 360px;
+  }
+  .face {
+    padding: 22px;
+  }
+  .respostas button {
+    min-width: 0;
+    flex: 1;
+    padding: 12px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash,
+  .prog-rev span {
+    transition: none;
+  }
+  .carta-nova {
+    animation: none;
+  }
+  .confete {
+    display: none;
+  }
+}

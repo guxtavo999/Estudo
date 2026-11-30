@@ -1,7 +1,11 @@
 // Tela Matéria: cabeçalho (nome, cor, apagar) e um bloco por assunto, como no protótipo:
 // título, etiquetas, as duas primeiras notas e a pilha de prints (clicar abre o assunto).
 import * as db from '../dados/db.js';
-import { salvar, apagar, aoMudar } from '../dados/sync.js';
+import { salvar, apagar, aoMudar, sincronizar, aguardarSincronizacao } from '../dados/sync.js';
+import { chamar } from '../dados/api.js';
+import { gerarVarios } from '../logica/gerar-revisao.js';
+import { assuntosParaGerar } from '../logica/revisao.js';
+import { revelarCartas } from '../ui/revelacao.js';
 import { el, corSegura, plural } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
 import { montarPilha } from '../ui/pilha.js';
@@ -15,10 +19,10 @@ const vivos = (lista) => lista.filter((l) => l.apagado_em == null);
 const porOrdem = (a, b) => (a.ordem ?? 0) - (b.ordem ?? 0);
 
 async function carregar() {
-  const [materias, assuntos, notas, prints] = await Promise.all(
-    ['materias', 'assuntos', 'notas', 'prints'].map((e) => db.todos(e)),
+  const [materias, assuntos, notas, prints, cards] = await Promise.all(
+    ['materias', 'assuntos', 'notas', 'prints', 'cards'].map((e) => db.todos(e)),
   );
-  return { materias: vivos(materias), assuntos: vivos(assuntos), notas: vivos(notas), prints: vivos(prints) };
+  return { materias: vivos(materias), assuntos: vivos(assuntos), notas: vivos(notas), prints: vivos(prints), cards: vivos(cards) };
 }
 
 // Nota como folha pautada. O HTML vem só de renderMarcacao (texto do usuário já escapado).
@@ -56,6 +60,45 @@ export async function montar(alvo, params = {}) {
   let ativo = true;
   let versao = 0;
   const urls = new Map();
+  // Painel da geração: persiste entre redesenhos e é recolocado em cada desenho.
+  const painel = el('div', { classe: 'gerar-painel', 'aria-live': 'polite' });
+  let gerando = false;
+
+  // Até 3 assuntos com menos cards, um pedido por vez. Para no limite diário e na configuração ausente.
+  async function gerarRevisaoMateria(materiaId) {
+    if (gerando) return;
+    const dados = await carregar();
+    const escolhidos = assuntosParaGerar(dados.assuntos, dados.cards, materiaId);
+    if (escolhidos.length === 0) {
+      painel.replaceChildren(el('p', { texto: 'Esta matéria ainda não tem assuntos para gerar revisão.' }));
+      return;
+    }
+    gerando = true;
+    if (ativo) desenhar();
+    try {
+      const resultado = await gerarVarios(escolhidos, {
+        chamar,
+        aguardar: aguardarSincronizacao,
+        sincronizar,
+        aoProgresso: ({ atual, total, assuntoId }) => {
+          const titulo = dados.assuntos.find((a) => a.id === assuntoId)?.titulo ?? '';
+          painel.replaceChildren(el('p', { texto: `Gerando revisão do assunto ${atual} de ${total}${titulo ? `: ${titulo}` : ''}…` }));
+        },
+      });
+      const cards = resultado.feitos.flatMap((f) => f.cards);
+      painel.replaceChildren(
+        el('p', { texto: cards.length ? `${plural(cards.length, 'card criado', 'cards criados')} em ${plural(resultado.feitos.length, 'assunto', 'assuntos')}.` : 'Nenhum card novo.' }),
+        revelarCartas(cards),
+        resultado.falhas ? el('p', { classe: 'erro', role: 'alert', texto: `${plural(resultado.falhas, 'assunto falhou', 'assuntos falharam')}. Tente de novo.` }) : null,
+        resultado.parou ? el('p', { classe: 'erro', role: 'alert', texto: resultado.parou.message }) : null,
+      );
+    } catch (e) {
+      painel.replaceChildren(el('p', { classe: 'erro', role: 'alert', texto: e.message || 'Não foi possível gerar a revisão.' }));
+    } finally {
+      gerando = false;
+      if (ativo) desenhar();
+    }
+  }
 
   async function desenhar() {
     const minha = ++versao;
@@ -97,9 +140,11 @@ export async function montar(alvo, params = {}) {
         ]),
         el('div', { classe: 'acoes' }, [
           el('button', { classe: 'btn-sec', type: 'button', texto: 'Novo assunto', onclick: () => criarAssunto(materia.id) }),
+          el('button', { classe: 'btn-sec', type: 'button', texto: gerando ? 'Gerando…' : 'Gerar revisão', disabled: gerando, onclick: () => gerarRevisaoMateria(materia.id) }),
           el('button', { classe: 'btn-sec perigo', type: 'button', texto: 'Apagar matéria', onclick: () => apagarSeVazia(materia, assuntos.length) }),
         ]),
       ]),
+      painel,
       blocos.length
         ? el('div', { classe: 'grade-assuntos' }, blocos)
         : el('p', { classe: 'vazio', texto: 'Nenhum assunto ainda. Crie o primeiro com "Novo assunto".' }),

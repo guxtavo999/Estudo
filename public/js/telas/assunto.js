@@ -1,6 +1,9 @@
 // Tela Assunto: título, etiquetas, notas (autosave e reordenação) e prints (colar, enviar, pilha).
 import * as db from '../dados/db.js';
-import { salvar, apagar, aoMudar, enviarPrint } from '../dados/sync.js';
+import { salvar, apagar, aoMudar, enviarPrint, sincronizar, aguardarSincronizacao } from '../dados/sync.js';
+import { chamar } from '../dados/api.js';
+import { gerarUm } from '../logica/gerar-revisao.js';
+import { revelarCartas } from '../ui/revelacao.js';
 import { el, plural } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
 import { renderMarcacao } from '../logica/marcacao.js';
@@ -232,6 +235,32 @@ export async function montar(alvo, params = {}) {
   let ultimoPrints = []; // prints atuais, usados por colar e soltar
   let focarNova = null; // id da nota recém-criada que deve abrir em edição
   const parar = [];
+  // Painel da revisão gerada: fica fora da área redesenhada e é recolocado a cada desenho (os cards aparecem e ficam).
+  const painel = el('div', { classe: 'gerar-painel', 'aria-live': 'polite' });
+  let gerando = false;
+
+  // Uma chamada por clique: cada uma gasta uma requisição diária da IA.
+  async function gerarRevisao(assuntoId) {
+    if (gerando) return;
+    gerando = true;
+    painel.replaceChildren(el('p', { texto: 'Gerando cards com a IA. Pode levar até meio minuto.' }));
+    if (ativo) desenhar();
+    try {
+      const r = await gerarUm(assuntoId, { chamar, aguardar: aguardarSincronizacao, sincronizar });
+      painel.replaceChildren(
+        el('p', { texto: r.cards.length ? `${plural(r.cards.length, 'card criado', 'cards criados')}.` : 'Nenhum card novo.' }),
+        revelarCartas(r.cards),
+        r.printsPendentes
+          ? el('p', { texto: `${plural(r.printsPendentes, 'print ainda está sendo lida', 'prints ainda estão sendo lidas')}; gere de novo depois para incluí-las.` })
+          : null,
+      );
+    } catch (e) {
+      painel.replaceChildren(el('p', { classe: 'erro', role: 'alert', texto: e.message || 'Não foi possível gerar a revisão.' }));
+    } finally {
+      gerando = false;
+      if (ativo) desenhar();
+    }
+  }
 
   // Enquanto uma nota está sendo digitada, a tela não é refeita (o campo perderia o foco).
   const digitando = () => document.activeElement?.tagName === 'TEXTAREA' && alvo.contains(document.activeElement);
@@ -280,8 +309,10 @@ export async function montar(alvo, params = {}) {
       el('div', { classe: 'assunto-cab' }, [
         el('a', { href: '#materia/' + encodeURIComponent(assunto.materia_id), texto: '← Matéria' }),
         campoTitulo(assunto),
+        el('button', { type: 'button', classe: 'btn-sec', texto: gerando ? 'Gerando…' : 'Gerar revisão', disabled: gerando, onclick: () => gerarRevisao(assunto.id) }),
         el('button', { type: 'button', classe: 'btn-sec perigo', texto: 'Apagar assunto', onclick: () => apagarAssunto(assunto, dados.notas, dados.prints) }),
       ]),
+      painel,
       secaoEtiquetas(assunto, todosAssuntos),
       el('section', { classe: 'notas', 'aria-label': 'Notas' }, [
         el('div', { classe: 'bloco-t' }, [
