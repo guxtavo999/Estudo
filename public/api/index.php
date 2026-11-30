@@ -1,0 +1,98 @@
+<?php
+// Roteador HTTP da API. Regras de sessão e cabeçalho ficam em app/Roteador.php (testadas);
+// a lógica de login/token fica em app/Auth.php. Aqui só fica a cola HTTP.
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../app/bootstrap.php';
+require_once __DIR__ . '/../../app/Db.php';
+require_once __DIR__ . '/../../app/Auth.php';
+require_once __DIR__ . '/../../app/Roteador.php';
+
+const COOKIE_SESSAO = 'estudos_sessao';
+const VALIDADE_COOKIE_S = 365 * 24 * 60 * 60;
+
+// Grava (token) ou apaga (null) o cookie de sessão.
+// Secure só é enviado em HTTPS: em http://localhost o navegador descartaria o cookie com Secure.
+function definirCookie(?string $token, string $base, bool $https): void
+{
+    setcookie(COOKIE_SESSAO, $token ?? '', [
+        'expires' => $token === null ? time() - 3600 : time() + VALIDADE_COOKIE_S,
+        'path' => $base,
+        'secure' => $https,
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ]);
+}
+
+function senhaDo(array $corpo): string
+{
+    if (!isset($corpo['senha']) || !is_string($corpo['senha'])) {
+        throw new HttpErro('Informe a senha.', 'senha_ausente', 400);
+    }
+    return $corpo['senha'];
+}
+
+try {
+    if (empty($config['banco'])) {
+        erro('Configuração do servidor ausente.', 'config_ausente', 500);
+    }
+
+    $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $caminho = separarCaminhoApi(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+    if ($caminho === null) {
+        erro('Rota não encontrada.', 'nao_encontrado', 404);
+    }
+    $base = $caminho['base'] === '' ? '/' : $caminho['base'];
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+
+    $r = new Roteador();
+    $r->rota('GET', 'estado', fn(array $c) => [
+        'temSenha' => $c['auth']->temSenha(),
+        'logado' => $c['auth']->validar($c['token']),
+    ], false);
+    $r->rota('POST', 'senha', function (array $c) {
+        $c['cookie']($c['auth']->definirSenha(senhaDo($c['corpo'])));
+        return ['logado' => true];
+    }, false);
+    $r->rota('POST', 'entrar', function (array $c) {
+        $c['cookie']($c['auth']->entrar(senhaDo($c['corpo']), $c['ip']));
+        return ['logado' => true];
+    }, false);
+    $r->rota('POST', 'sair', function (array $c) {
+        $c['auth']->sair($c['token']);
+        $c['cookie'](null);
+        return [];
+    }, true);
+    $r->rota('POST', 'sair-todos', function (array $c) {
+        $c['auth']->sairDeTodos();
+        $c['cookie'](null);
+        return [];
+    }, true);
+
+    $achado = $r->resolver($metodo, $caminho['rota']);
+    if ($achado === null) {
+        erro('Rota não encontrada.', 'nao_encontrado', 404);
+    }
+    exigirCabecalho($metodo, $_SERVER['HTTP_X_ESTUDOS'] ?? null);
+
+    $token = $_COOKIE[COOKIE_SESSAO] ?? null;
+    $auth = new Auth(Db::conectar($config));
+    if ($achado['sessao']) {
+        exigirSessao($auth, $token);
+    }
+
+    $corpo = json_decode(file_get_contents('php://input') ?: '', true);
+    $ctx = [
+        'auth' => $auth,
+        'token' => $token,
+        'corpo' => is_array($corpo) ? $corpo : [],
+        'ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', // só REMOTE_ADDR: X-Forwarded-For é ignorado
+        'cookie' => fn(?string $t) => definirCookie($t, $base, $https),
+    ];
+    responder(['ok' => true] + ($achado['handler'])($ctx));
+} catch (HttpErro | AuthErro $e) {
+    erro($e->getMessage(), $e->codigo, $e->status);
+} catch (Throwable $e) {
+    error_log($e);
+    erro('Erro interno. Tente de novo.', 'erro_interno', 500);
+}

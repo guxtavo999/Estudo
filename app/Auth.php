@@ -1,0 +1,114 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/Db.php';
+
+// Erro cuja mensagem pode ser mostrada ao usuário.
+final class AuthErro extends RuntimeException
+{
+    public function __construct(string $mensagem, public string $codigo = 'erro_auth', public int $status = 400)
+    {
+        parent::__construct($mensagem);
+    }
+}
+
+// Senha única do app, sessões por token e limite de tentativas por IP.
+// Token: 32 bytes aleatórios em hex; no banco só o sha256 do token.
+final class Auth
+{
+    public const SENHA_MINIMA = 8;
+    public const MAX_TENTATIVAS = 5;
+    public const JANELA_TENTATIVAS_MS = 15 * 60 * 1000;
+    public const VALIDADE_SESSAO_MS = 365 * 24 * 60 * 60 * 1000;
+
+    private PDO $pdo;
+
+    public function __construct(private Db $db)
+    {
+        $this->pdo = $db->pdo();
+    }
+
+    public function temSenha(): bool
+    {
+        return (bool) $this->pdo->query('SELECT COUNT(*) FROM usuario')->fetchColumn();
+    }
+
+    // Só funciona enquanto não há senha. Devolve o token da sessão aberta.
+    public function definirSenha(string $senha): string
+    {
+        if ($this->temSenha()) {
+            throw new AuthErro('A senha já foi definida.', 'senha_definida', 409);
+        }
+        if (strlen($senha) < self::SENHA_MINIMA) {
+            throw new AuthErro('A senha precisa ter pelo menos ' . self::SENHA_MINIMA . ' caracteres.', 'senha_curta', 400);
+        }
+        $agora = $this->db->agoraMs();
+        $hash = password_hash($senha, PASSWORD_DEFAULT);
+        $st = $this->pdo->prepare('INSERT INTO usuario (id, senha_hash, criado_em) VALUES (1, ?, ?)');
+        $st->execute([$hash, $agora]);
+        return $this->abrirSessao();
+    }
+
+    public function entrar(string $senha, string $ip): string
+    {
+        $agora = $this->db->agoraMs();
+        if ($this->tentativasRecentes($ip, $agora) >= self::MAX_TENTATIVAS) {
+            throw new AuthErro('Muitas tentativas. Espere 15 minutos.', 'limite_tentativas', 429);
+        }
+        $st = $this->pdo->query('SELECT senha_hash FROM usuario WHERE id = 1');
+        $hash = $st->fetchColumn();
+        if ($hash === false) {
+            throw new AuthErro('Ainda não há senha definida.', 'sem_senha', 409);
+        }
+        if (!password_verify($senha, (string) $hash)) {
+            $ins = $this->pdo->prepare('INSERT INTO tentativas_login (ip, em) VALUES (?, ?)');
+            $ins->execute([$ip, $agora]);
+            throw new AuthErro('Senha incorreta.', 'senha_incorreta', 401);
+        }
+        return $this->abrirSessao();
+    }
+
+    public function validar(?string $token): bool
+    {
+        if ($token === null || $token === '') {
+            return false;
+        }
+        $agora = $this->db->agoraMs();
+        $st = $this->pdo->prepare('SELECT criado_em FROM sessoes WHERE token_hash = ?');
+        $st->execute([hash('sha256', $token)]);
+        $criadoEm = $st->fetchColumn();
+        if ($criadoEm === false || (int) $criadoEm + self::VALIDADE_SESSAO_MS < $agora) {
+            return false;
+        }
+        $up = $this->pdo->prepare('UPDATE sessoes SET visto_em = ? WHERE token_hash = ?');
+        $up->execute([$agora, hash('sha256', $token)]);
+        return true;
+    }
+
+    public function sair(string $token): void
+    {
+        $st = $this->pdo->prepare('DELETE FROM sessoes WHERE token_hash = ?');
+        $st->execute([hash('sha256', $token)]);
+    }
+
+    public function sairDeTodos(): void
+    {
+        $this->pdo->exec('DELETE FROM sessoes');
+    }
+
+    private function abrirSessao(): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $agora = $this->db->agoraMs();
+        $st = $this->pdo->prepare('INSERT INTO sessoes (token_hash, criado_em, visto_em) VALUES (?, ?, ?)');
+        $st->execute([hash('sha256', $token), $agora, $agora]);
+        return $token;
+    }
+
+    private function tentativasRecentes(string $ip, int $agora): int
+    {
+        $st = $this->pdo->prepare('SELECT COUNT(*) FROM tentativas_login WHERE ip = ? AND em > ?');
+        $st->execute([$ip, $agora - self::JANELA_TENTATIVAS_MS]);
+        return (int) $st->fetchColumn();
+    }
+}
