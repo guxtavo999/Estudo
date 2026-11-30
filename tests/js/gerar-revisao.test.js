@@ -70,6 +70,18 @@ test('gerarVarios conta falha de IA (502) e segue', async () => {
   assert.equal(r.feitos.length, 1);
 });
 
+test('gerarVarios para antes da próxima requisição quando a tela saiu', async () => {
+  let vigente = true;
+  const d = deps([{ ok: true, cards: [] }, { ok: true, cards: [] }]);
+  const r = await gerarVarios(['a', 'b'], {
+    ...d,
+    continuar: () => vigente,
+    aoProgresso: () => { vigente = false; }, // o usuário sai durante o primeiro assunto
+  });
+  assert.equal(d.chamadas.length, 1);
+  assert.equal(r.interrompido, true);
+});
+
 test('gerarVarios informa o progresso de cada assunto', async () => {
   const progresso = [];
   const d = deps([{ ok: true, cards: [] }, { ok: true, cards: [] }]);

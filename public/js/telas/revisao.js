@@ -294,7 +294,7 @@ export async function montar(alvo, params = {}) {
 
   // Teclado: Espaço vira a carta; 1/2/3 respondem. Campos de texto e botões focados usam o teclado normal.
   function aoTecla(e) {
-    if (!ativo || total === 0 || idx >= total || editando) return;
+    if (!ativo || total === 0 || idx >= total || editando || menuAberto) return;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (e.key === ' ') {

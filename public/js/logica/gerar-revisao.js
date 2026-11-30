@@ -17,6 +17,8 @@ export async function gerarVarios(assuntoIds, deps) {
   let falhas = 0;
   let parou = null;
   for (let i = 0; i < assuntoIds.length; i++) {
+    // Tela saiu (ou continuar() disse não): não gasta mais uma requisição da IA.
+    if (deps.continuar && !deps.continuar()) return { feitos, falhas, parou, interrompido: true };
     deps.aoProgresso?.({ atual: i + 1, total: assuntoIds.length, assuntoId: assuntoIds[i] });
     try {
       const r = await gerarUm(assuntoIds[i], deps);
@@ -30,5 +32,5 @@ export async function gerarVarios(assuntoIds, deps) {
       falhas++;
     }
   }
-  return { feitos, falhas, parou };
+  return { feitos, falhas, parou, interrompido: false };
 }

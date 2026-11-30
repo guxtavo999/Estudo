@@ -67,16 +67,17 @@ export async function montar(alvo, params = {}) {
   // Até 3 assuntos com menos cards, um pedido por vez. Para no limite diário e na configuração ausente.
   async function gerarRevisaoMateria(materiaId) {
     if (gerando) return;
-    const dados = await carregar();
-    const escolhidos = assuntosParaGerar(dados.assuntos, dados.cards, materiaId);
-    if (escolhidos.length === 0) {
-      painel.replaceChildren(el('p', { texto: 'Esta matéria ainda não tem assuntos para gerar revisão.' }));
-      return;
-    }
-    gerando = true;
+    gerando = true; // antes de qualquer await: um segundo clique não inicia outra rodada
     if (ativo) desenhar();
     try {
+      const dados = await carregar();
+      const escolhidos = assuntosParaGerar(dados.assuntos, dados.cards, materiaId);
+      if (escolhidos.length === 0) {
+        painel.replaceChildren(el('p', { texto: 'Esta matéria ainda não tem assuntos para gerar revisão.' }));
+        return;
+      }
       const resultado = await gerarVarios(escolhidos, {
+        continuar: () => ativo,
         chamar,
         aguardar: aguardarSincronizacao,
         sincronizar,

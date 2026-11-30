@@ -36,7 +36,9 @@
 }
 .flash {
   width: min(560px, 100%);
-  height: 320px;
+  min-height: 320px;
+  /* As duas faces dividem a mesma célula: a altura segue a face maior, sem rolagem interna. */
+  display: grid;
   position: relative;
   transform-style: preserve-3d;
   transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.4, 1);
@@ -53,8 +55,7 @@
   border-radius: 22px;
 }
 .face {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   border-radius: 22px;
@@ -62,7 +63,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  overflow: auto;
 }
 .frente {
   background: var(--papel);
@@ -310,7 +310,7 @@
 
 @media (max-width: 760px) {
   .flash {
-    height: 360px;
+    min-height: 360px;
   }
   .face {
     padding: 22px;
