@@ -107,10 +107,25 @@ export async function montar(alvo, params = {}) {
   let versao = 0;
   let ativo = true;
 
+  // Falha ao ler o banco local (IndexedDB): mensagem clara com nova tentativa, em vez de tela em branco.
+  function erroAoCarregar() {
+    return el('div', { classe: 'vazio', role: 'alert' }, [
+      el('p', { texto: 'Não foi possível abrir seus dados neste navegador.' }),
+      el('button', { type: 'button', classe: 'btn', onclick: () => desenhar(), texto: 'Tentar de novo' }),
+    ]);
+  }
+
   async function desenhar() {
     const minha = ++versao;
     const agora = new Date();
-    const dados = await carregar();
+    let dados;
+    try {
+      dados = await carregar();
+    } catch {
+      if (!ativo || minha !== versao || (params.vigente && !params.vigente())) return;
+      alvo.replaceChildren(erroAoCarregar());
+      return;
+    }
     if (!ativo || minha !== versao) return; // resposta antiga: outra renderização já venceu
     if (params.vigente && !params.vigente()) return; // a tela não é mais a atual (ex.: login)
     const r = resumoInicio(dados, agora.getTime(), agora);

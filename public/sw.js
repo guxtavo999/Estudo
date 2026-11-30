@@ -1,7 +1,8 @@
 // Service worker do app. Para publicar uma atualização: aumente CACHE_VERSION.
 // Shell do app: cache com a lista ASSETS (tests/js/assets.test.js confere que ela está completa).
+// Navegação (index.html): rede primeiro, com cache de reserva offline. Demais arquivos do shell: cache-first.
 // Prints (api/prints/<id>/arquivo): cache-first, só respostas ok. Demais chamadas à API: sempre rede.
-const CACHE_VERSION = 'v11';
+const CACHE_VERSION = 'v12';
 const CACHE = `estudo-${CACHE_VERSION}`;
 const CACHE_PRINTS = 'estudo-prints-v1';
 const ASSETS = [
@@ -86,13 +87,28 @@ self.addEventListener('fetch', (event) => {
   // Demais chamadas à API não passam pelo cache: sem respondWith, o navegador segue normal.
   if (url.pathname.includes('/api/')) return;
 
+  // Navegação (index.html) vai primeiro à rede: um deploy aparece sem trocar CACHE_VERSION. Offline, usa o cache.
+  if (req.mode === 'navigate') {
+    event.respondWith(navegacaoRedePrimeiro(req));
+    return;
+  }
+
   event.respondWith(
-    caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
-    }),
+    caches.match(req).then((hit) => hit || fetch(req).catch(() => Response.error())),
   );
 });
+
+async function navegacaoRedePrimeiro(req) {
+  try {
+    const resposta = await fetch(req);
+    if (resposta.ok) {
+      caches.open(CACHE).then((c) => c.put('./index.html', resposta.clone())).catch(() => {});
+    }
+    return resposta;
+  } catch {
+    return (await caches.match('./index.html')) ?? Response.error();
+  }
+}
 
 async function cacheSoPrint(req) {
   const cache = await caches.open(CACHE_PRINTS);

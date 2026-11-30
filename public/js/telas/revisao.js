@@ -41,7 +41,10 @@ function textoOrigem(card) {
 
 export async function montar(alvo, params = {}) {
   let ativo = true;
+  // Depois de cada await: a tela pode ter sido trocada (navegação ou login) enquanto a IA/IndexedDB respondia.
+  const vigente = () => ativo && (!params.vigente || params.vigente());
   let fila = await carregar(params);
+  if (!vigente()) return;
   let total = fila.length; // snapshot: a fila não encolhe nem cresce durante a sessão
   let idx = 0;
   let acertos = 0;
@@ -79,9 +82,12 @@ export async function montar(alvo, params = {}) {
       const hojeDia = diaLocal(hoje);
       const agendado = responder(card, nota, hoje);
       const dias = vivos(await db.todos('atividade')).map((a) => a.id);
+      if (!vigente()) return;
       const antes = calcularSequencia(dias, hojeDia);
       await salvar('cards', { id: card.id, ...agendado });
+      if (!vigente()) return;
       if (!dias.includes(hojeDia)) await salvar('atividade', { id: hojeDia }).catch(() => {});
+      if (!vigente()) return;
       const depois = calcularSequencia([...dias, hojeDia], hojeDia);
       if (nota === 'acertei' || (ehQuestao() && escolha === conteudoAtual().correta)) acertos++;
       if (depois.atual > antes.recorde && depois.atual > 1) confete(120);
@@ -94,7 +100,7 @@ export async function montar(alvo, params = {}) {
     } finally {
       pendente = false;
     }
-    if (ativo) desenhar();
+    if (vigente()) desenhar();
   }
 
   // Alternativas de uma questão: antes de escolher são botões; depois mostram certa e errada.
@@ -178,6 +184,7 @@ export async function montar(alvo, params = {}) {
       aviso('Não foi possível apagar a carta.', 'erro');
       return;
     }
+    if (!vigente()) return;
     fila.splice(idx, 1);
     total--;
     virada = false;
@@ -233,6 +240,7 @@ export async function montar(alvo, params = {}) {
       aviso('Não foi possível salvar a carta.', 'erro');
       return;
     }
+    if (!vigente()) return;
     fila[idx] = { ...c, conteudo: conteudoJson };
     editando = false;
     desenhar();
@@ -312,10 +320,12 @@ export async function montar(alvo, params = {}) {
   }
 
   async function recarregar() {
-    fila = await carregar(params);
+    const nova = await carregar(params);
+    if (!vigente()) return;
+    fila = nova;
     total = fila.length;
     idx = 0;
-    if (ativo) desenhar();
+    desenhar();
   }
 
   desenhar();

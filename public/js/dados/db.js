@@ -1,5 +1,6 @@
 // Camada fina sobre IndexedDB. Sem regra de negócio: só guarda e devolve linhas.
 // Um store por entidade, mais 'fila', 'meta' e 'prints_pendentes'.
+import { aviso } from '../ui/aviso.js';
 
 const NOME = 'estudos';
 const VERSAO = 1;
@@ -18,7 +19,17 @@ function abrir() {
       bd.createObjectStore('meta', { keyPath: 'chave' });
       bd.createObjectStore('prints_pendentes', { keyPath: 'id' });
     };
-    req.onsuccess = () => resolver(req.result);
+    // Outra aba ainda usa a versão antiga: a abertura espera até ela fechar. Avisa o usuário enquanto espera.
+    req.onblocked = () => aviso('Feche outras abas do app para atualizar.', 'erro');
+    req.onsuccess = () => {
+      const bd = req.result;
+      // Uma aba mais nova quer atualizar o banco: solta esta conexão e a próxima chamada abre de novo.
+      bd.onversionchange = () => {
+        bd.close();
+        conexao = null;
+      };
+      resolver(bd);
+    };
     req.onerror = () => rejeitar(req.error);
   });
   // Falha ao abrir não fica grudada: a próxima chamada tenta de novo.
