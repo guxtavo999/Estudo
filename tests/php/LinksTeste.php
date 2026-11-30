@@ -131,16 +131,41 @@ teste('metadados recusa redirecionamento relativo para 127.0.0.1 com lancamento 
 });
 
 teste('metadados: excecao da busca em um salto de redirecionamento vira nulos, nao erro', function () {
+    $registrado = [];
     $links = new Links(function (string $url, ?string $ip = null): array {
         if ($url === LINKS_PAGINA) {
             return ['status' => 302, 'corpo' => '', 'location' => 'https://93.184.216.34/outro'];
         }
         throw new RuntimeException('falha de rede simulada');
+    }, null, function (string $mensagem) use (&$registrado): bool {
+        $registrado[] = $mensagem;
+        return true;
     });
     $meta = $links->metadados(LINKS_PAGINA);
     igual(null, $meta['titulo']);
     igual(null, $meta['imagem']);
     igual('93.184.216.34', $meta['site']);
+    igual(1, count($registrado), 'a falha deve ser registrada');
+    verdadeiro(str_contains($registrado[0], 'falha de rede simulada'), 'mensagem registrada');
+});
+
+teste('pinagem: IPv6 literal sem colchetes duplicados, host com IPv6 e host com IPv4', function () {
+    igual('[2606:4700::1]:443:[2606:4700::1]', Links::pinagem('[2606:4700::1]', 443, '2606:4700::1'), 'literal IPv6');
+    igual('[2606:4700::1]:443:[2606:4700::1]', Links::pinagem('2606:4700::1', 443, '2606:4700::1'), 'literal sem colchetes');
+    igual('exemplo.teste:443:[2606:4700::1]', Links::pinagem('exemplo.teste', 443, '2606:4700::1'), 'host pinado a IPv6');
+    igual('exemplo.teste:80:93.184.216.34', Links::pinagem('exemplo.teste', 80, '93.184.216.34'), 'host pinado a IPv4');
+});
+
+teste('metadados: URL com IPv6 publico literal chega a busca com o IP pinado', function () {
+    $ipRecebido = null;
+    $links = new Links(function (string $url, ?string $ip = null) use (&$ipRecebido): array {
+        $ipRecebido = $ip;
+        return ['status' => 200, 'corpo' => '<title>IPv6</title>'];
+    });
+    $meta = $links->metadados('https://[2606:4700:4700::1111]/');
+    igual('2606:4700:4700::1111', $ipRecebido, 'IP pinado');
+    igual('IPv6', $meta['titulo']);
+    igual('2606:4700:4700::1111', $meta['site'], 'site sem colchetes');
 });
 
 teste('metadados: a busca recebe o IP ja validado para fixar a conexao', function () {

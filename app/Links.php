@@ -23,10 +23,15 @@ final class Links
     private $resolver;
 
     // buscarHttp(url, ip): ip já validado, fixado na conexão. resolver(host): endereços do host.
-    public function __construct(?callable $buscarHttp = null, ?callable $resolver = null)
+    /** @var callable(string): void */
+    private $registrar;
+
+    // registrar(mensagem): onde as falhas de busca são registradas (padrão: error_log).
+    public function __construct(?callable $buscarHttp = null, ?callable $resolver = null, ?callable $registrar = null)
     {
         $this->buscarHttp = $buscarHttp ?? fn(string $url, string $ip): array => self::buscarPadrao($url, $ip);
         $this->resolver = $resolver ?? fn(string $host): array => self::resolverPadrao($host);
+        $this->registrar = $registrar ?? fn(string $mensagem): bool => error_log($mensagem);
     }
 
     // Só http/https, sem usuário e senha, porta 80/443 e host que resolve somente para IPs públicos.
@@ -73,6 +78,8 @@ final class Links
     }
 
     // IPv4 e IPv6 de um host: A via gethostbynamel, AAAA via dns_get_record quando disponível.
+    // A checagem de AAAA depende de dns_get_record: confiável no Linux (produção), mas pode
+    // não devolver nada no Windows (desenvolvimento). Ali só os endereços A são verificados.
     private static function resolverPadrao(string $host): array
     {
         $ips = @gethostbynamel($host) ?: [];
@@ -121,7 +128,7 @@ final class Links
     // Título e imagem de uma página. Falha de rede devolve só o site; endereço recusado lança HttpErro.
     public function metadados(string $url): array
     {
-        $host = (string) parse_url($url, PHP_URL_HOST);
+        $host = trim((string) parse_url($url, PHP_URL_HOST), '[]');
 
         // YouTube: só o endpoint oEmbed fixo é consultado; o link do vídeo nunca é buscado.
         if ($this->ehYoutube($host)) {
@@ -137,7 +144,7 @@ final class Links
             try {
                 $resposta = ($this->buscarHttp)($atual, $ip);
             } catch (RuntimeException $e) {
-                error_log("links/meta: falha ao buscar $atual: " . $e->getMessage());
+                ($this->registrar)("links/meta: falha ao buscar $atual: " . $e->getMessage());
                 return self::semMetadados($host);
             }
             $status = (int) $resposta['status'];
@@ -182,7 +189,7 @@ final class Links
         try {
             $resposta = ($this->buscarHttp)($api, $ip);
         } catch (RuntimeException $e) {
-            error_log('links/meta: falha no oEmbed: ' . $e->getMessage());
+            ($this->registrar)('links/meta: falha no oEmbed: ' . $e->getMessage());
             return $meta;
         }
         if ((int) $resposta['status'] !== 200) {
@@ -285,9 +292,11 @@ final class Links
 
     // Busca real: IP já validado é fixado na conexão; sem redirecionamento automático.
     // Formato do CURLOPT_RESOLVE: host:porta:endereço, com colchetes em endereços IPv6.
-    private static function pinagem(string $host, int $porta, string $ip): string
+    // parse_url devolve host IPv6 com colchetes: tiramos antes para não duplicar.
+    public static function pinagem(string $host, int $porta, string $ip): string
     {
-        $hostCurl = str_contains($host, ':') ? "[$host]" : $host;
+        $semColchetes = trim($host, '[]');
+        $hostCurl = str_contains($semColchetes, ':') ? "[$semColchetes]" : $semColchetes;
         $ipCurl = str_contains($ip, ':') ? "[$ip]" : $ip;
         return "$hostCurl:$porta:$ipCurl";
     }
