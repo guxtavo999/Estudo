@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../app/Auth.php';
 require_once __DIR__ . '/../../app/Roteador.php';
 require_once __DIR__ . '/../../app/Sync.php';
 require_once __DIR__ . '/../../app/Prints.php';
+require_once __DIR__ . '/../../app/Links.php';
 require_once __DIR__ . '/../../app/ConfiguracaoBanco.php';
 
 const COOKIE_SESSAO = 'estudos_sessao';
@@ -111,6 +112,14 @@ try {
             throw new SyncErro('Parâmetro desde inválido.');
         }
         return (new Sync($c['db']))->puxar((int) $desde);
+    }, true);
+
+    $r->rota('GET', 'links/meta', function (array $c) {
+        $url = $c['get']['url'] ?? '';
+        if (!is_string($url) || trim($url) === '') {
+            throw new HttpErro('Informe o link.', 'url_ausente', 400);
+        }
+        return (new Links())->metadados(trim($url));
     }, true);
 
     $pastaPrints = $config['PASTA_PRINTS'] ?? __DIR__ . '/../../app/dados/prints';

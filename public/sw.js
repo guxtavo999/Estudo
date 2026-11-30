@@ -1,7 +1,7 @@
 // Service worker do app. Para publicar uma atualização: aumente CACHE_VERSION.
 // Shell do app: cache com a lista ASSETS (tests/js/assets.test.js confere que ela está completa).
 // Prints (api/prints/<id>/arquivo): cache-first, só respostas ok. Demais chamadas à API: sempre rede.
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const CACHE = `estudo-${CACHE_VERSION}`;
 const CACHE_PRINTS = 'estudo-prints-v1';
 const ASSETS = [
@@ -11,6 +11,7 @@ const ASSETS = [
   './css/base.css',
   './css/telas.css',
   './css/materia.css',
+  './css/bau.css',
   './js/app.js',
   './js/boot.js',
   './js/dados/api.js',
@@ -18,12 +19,14 @@ const ASSETS = [
   './js/dados/sync.js',
   './js/logica/agenda.js',
   './js/logica/bau-detectar.js',
+  './js/logica/bau-logica.js',
   './js/logica/busca.js',
   './js/logica/imagem.js',
   './js/logica/marcacao.js',
   './js/logica/sequencia.js',
   './js/logica/uuid.js',
   './js/telas/assunto.js',
+  './js/telas/bau-cartao.js',
   './js/telas/bau.js',
   './js/telas/busca.js',
   './js/telas/inicio-dados.js',
