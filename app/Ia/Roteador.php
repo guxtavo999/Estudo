@@ -57,6 +57,9 @@ final class Orcamento
 // Groq primeiro; Gemini como fallback quando existir. Protege a cota gratuita pelo contador diário (IA_LIMITE_DIA).
 final class Roteador implements IaCliente
 {
+    // Menos que isto de orçamento restante: não vale tentar o Gemini.
+    private const MINIMO_GEMINI_MS = 5000;
+
     /** @var callable(): int */
     private $relogio;
     private Orcamento $orcamento;
@@ -76,7 +79,9 @@ final class Roteador implements IaCliente
     // IA_LIMITE_DIA bloqueia todos os provedores. uso_ia.esgotado = Groq esgotado hoje: pula o Groq e usa o Gemini, se houver.
     public function conversar(array $mensagens, array $imagens = [], bool $json = false, int $maxTokens = 1000, int $timeoutSeg = 30): string
     {
-        $dia = gmdate('Y-m-d', intdiv(($this->relogio)(), 1000));
+        $agora = ($this->relogio)();
+        $dia = gmdate('Y-m-d', intdiv($agora, 1000));
+        $prazo = $agora + $timeoutSeg * 1000; // o orçamento de tempo vale para Groq e Gemini somados
         $uso = $this->contarPedido($dia);
         if ($uso['pedidos'] > $this->limiteDia) {
             throw new IaLimite(true, 0);
@@ -92,12 +97,23 @@ final class Roteador implements IaCliente
                 if ($this->gemini === null) {
                     throw $e;
                 }
+                $restanteMs = $prazo - ($this->relogio)();
+                if ($restanteMs < self::MINIMO_GEMINI_MS) {
+                    throw $e; // sem tempo para o Gemini: relança a falha do Groq
+                }
+                return $this->gemini->conversar($mensagens, $imagens, $json, $maxTokens, min($timeoutSeg, intdiv($restanteMs, 1000)));
             }
         }
         if ($this->gemini === null) {
             throw new IaLimite(true, 0);
         }
         return $this->gemini->conversar($mensagens, $imagens, $json, $maxTokens, $timeoutSeg);
+    }
+
+    // Driver pode devolver números como texto (MySQL PDO): tudo passa por int aqui.
+    public static function usoDe(array $linha): array
+    {
+        return ['pedidos' => (int) $linha['pedidos'], 'esgotado' => (int) $linha['esgotado']];
     }
 
     public function podeGastar(int $tokens): bool
@@ -118,7 +134,8 @@ final class Roteador implements IaCliente
                 return ['pedidos' => 1, 'esgotado' => 0];
             }
             $pdo->prepare('UPDATE uso_ia SET pedidos = pedidos + 1 WHERE dia = ?')->execute([$dia]);
-            return ['pedidos' => (int) $linha['pedidos'] + 1, 'esgotado' => (int) $linha['esgotado']];
+            $uso = self::usoDe($linha);
+            return ['pedidos' => $uso['pedidos'] + 1, 'esgotado' => $uso['esgotado']];
         });
     }
 

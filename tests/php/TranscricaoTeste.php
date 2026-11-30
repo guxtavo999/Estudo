@@ -289,3 +289,38 @@ teste('transcricao: arquivo da print ausente vira falhou sem chamar a IA', funct
     igual('falhou', trLinha($db, 'aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff')['transcricao']);
     igual(1, $r['falhas']);
 });
+
+teste('roteador: Gemini recebe so o tempo restante apos Groq gastar 20 s de 30', function () {
+    $db = trBanco();
+    $agora = TR_AGORA;
+    $groq = new TrFalsoIa(new \Ia\IaErro('falha'));
+    $groq->aoChamar = function () use (&$agora) {
+        $agora += 20000;
+    };
+    $gemini = new TrFalsoIa('gemini');
+    $r = new \Ia\Roteador($db, $groq, $gemini, 900, 6000, function () use (&$agora): int {
+        return $agora;
+    });
+    igual('gemini', $r->conversar([['role' => 'user', 'content' => 'x']], [], false, 1000, 30));
+    igual(10, $gemini->ultimoTimeout, 'Gemini recebe 10 s, nao 30');
+});
+
+teste('roteador: sem 5 s de orcamento restante, relanca a falha do Groq sem chamar o Gemini', function () {
+    $db = trBanco();
+    $agora = TR_AGORA;
+    $groq = new TrFalsoIa(new \Ia\IaErro('falha'));
+    $groq->aoChamar = function () use (&$agora) {
+        $agora += 27000;
+    };
+    $gemini = new TrFalsoIa('gemini');
+    $r = new \Ia\Roteador($db, $groq, $gemini, 900, 6000, function () use (&$agora): int {
+        return $agora;
+    });
+    lanca(\Ia\IaErro::class, fn() => $r->conversar([['role' => 'user', 'content' => 'x']], [], false, 1000, 30));
+    igual(0, $gemini->chamadas, 'gemini nao chamado');
+});
+
+teste('roteador: contadores em texto (driver MySQL) sao lidos como int', function () {
+    igual(['pedidos' => 3, 'esgotado' => 1], \Ia\Roteador::usoDe(['pedidos' => '3', 'esgotado' => '1']));
+    igual(['pedidos' => 0, 'esgotado' => 0], \Ia\Roteador::usoDe(['pedidos' => '0', 'esgotado' => '0']));
+});
