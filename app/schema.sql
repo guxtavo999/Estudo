@@ -122,9 +122,17 @@ CREATE TABLE tentativas_login (
     em BIGINT NOT NULL
 );
 
+-- esgotado = 1: o limite diário da IA foi atingido neste dia (não chamar a IA até o dia seguinte).
 CREATE TABLE uso_ia (
     dia VARCHAR(10) PRIMARY KEY,
-    pedidos INT NOT NULL DEFAULT 0
+    pedidos INT NOT NULL DEFAULT 0,
+    esgotado INT NOT NULL DEFAULT 0
+);
+
+-- Tokens gastos por minuto (minuto = epoch em minutos inteiros), para o orçamento IA_TOKENS_MIN.
+CREATE TABLE uso_ia_minuto (
+    minuto BIGINT PRIMARY KEY,
+    tokens INT NOT NULL DEFAULT 0
 );
 
 -- Seed: matérias padrão. Rev 1..3 são consumidas do contador, que começa em 3,
