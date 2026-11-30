@@ -7,6 +7,12 @@ final class Instalador
 {
     public const TRAVA = 'instalado.lock';
 
+    // Todas as tabelas do schema.sql. Instalação só está completa com todas elas.
+    public const TABELAS = [
+        'materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade',
+        'contador', 'usuario', 'sessoes', 'tentativas_login', 'uso_ia', 'uso_ia_minuto',
+    ];
+
     // Resultado de instalar(): o que foi feito nesta rodada.
     public const CRIADO = 'criado';
     public const MIGRADO = 'migrado';
@@ -119,22 +125,61 @@ final class Instalador
         }
     }
 
-    // Instala ou migra. Se `usuario` não existe, cria tudo (schema.sql). Senão, só aplica migrações aditivas.
-    // Com $somenteSeNovo = true (1ª visita pela web), não faz nada quando o banco já está instalado.
+    // Tabelas do schema que ainda não existem no banco.
+    public static function faltantes(PDO $pdo): array
+    {
+        return array_values(array_filter(self::TABELAS, fn(string $t) => !self::tabelaExiste($pdo, $t)));
+    }
+
+    // Cria só as tabelas que faltam (e os seeds de tabelas recém-criadas). Não toca no que já existe.
+    // Devolve os nomes das tabelas criadas.
+    public static function criarTabelasFaltantes(PDO $pdo, string $schemaSql): array
+    {
+        $criadas = [];
+        $semComentarios = preg_replace('/^\s*--.*$/m', '', $schemaSql);
+        foreach (explode(';', $semComentarios) as $comando) {
+            $comando = trim($comando);
+            if (!preg_match('/^(CREATE TABLE|INSERT INTO) (\w+)/', $comando, $m)) {
+                continue;
+            }
+            [, $tipo, $tabela] = $m;
+            if ($tipo === 'CREATE TABLE' && !self::tabelaExiste($pdo, $tabela)) {
+                $pdo->exec($comando);
+                $criadas[] = $tabela;
+            } elseif ($tipo === 'INSERT INTO' && in_array($tabela, $criadas, true)) {
+                $pdo->exec($comando);
+            }
+        }
+        return $criadas;
+    }
+
+    // Instala, migra ou repara. Banco completo: só aplica migrações aditivas (com $somenteSeNovo, não faz nada).
+    // Banco vazio: cria tudo (schema.sql) e grava a trava. Banco parcial (tabela faltando, ex.: instalação
+    // interrompida): aplica as migrações e cria só as tabelas que faltam, sem tocar nos dados existentes.
     public static function instalar(PDO $pdo, string $schemaSql, string $pastaDados, bool $somenteSeNovo = false): array
     {
-        if (self::tabelaExiste($pdo, 'usuario')) {
+        $faltam = self::faltantes($pdo);
+        if ($faltam === []) {
             if ($somenteSeNovo) {
                 return ['resultado' => self::JA_INSTALADO, 'migracoes' => []];
             }
             self::garantirUtf8mb4($pdo);
             return ['resultado' => self::MIGRADO, 'migracoes' => self::aplicarMigracoes($pdo)];
         }
+        $algumaExiste = count($faltam) < count(self::TABELAS);
         if (self::driver($pdo) === 'mysql') {
             self::tentarCharsetDoBanco($pdo);
             $schemaSql = self::ajustarSchemaMysql($schemaSql);
         }
-        Db::aplicarSchema($pdo, $schemaSql);
+        $migracoes = [];
+        if ($algumaExiste) {
+            self::garantirUtf8mb4($pdo);
+            $migracoes = self::aplicarMigracoes($pdo);
+        }
+        self::criarTabelasFaltantes($pdo, $schemaSql);
+        if ($algumaExiste) {
+            return ['resultado' => self::MIGRADO, 'migracoes' => $migracoes];
+        }
         self::travar($pastaDados);
         return ['resultado' => self::CRIADO, 'migracoes' => []];
     }

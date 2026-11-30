@@ -226,3 +226,23 @@ teste('corrida: id gravado entre a checagem e o INSERT devolve a linha existente
         apagarPasta($pasta);
     }
 });
+
+teste('conferirCampos aceita textos e ordem numerica em texto; recusa array com 400 claro', function () {
+    Prints::conferirCampos('22222222-2222-4222-8222-222222222222', '22222222-2222-4222-8222-222222222222', '-3');
+    $casos = [
+        [['a'], 'a', '0', 'identificador_invalido', 'Identificador inválido.'],
+        ['a', ['b'], '0', 'assunto_invalido', 'Assunto inválido.'],
+        ['a', 'b', ['1'], 'ordem_invalida', 'Ordem inválida.'],
+        ['a', 'b', '1.5', 'ordem_invalida', 'Ordem inválida.'],
+    ];
+    foreach ($casos as [$id, $assunto, $ordem, $codigo, $msg]) {
+        try {
+            Prints::conferirCampos($id, $assunto, $ordem);
+            throw new RuntimeException('nao lancou para ' . $codigo);
+        } catch (HttpErro $e) {
+            igual(400, $e->status);
+            igual($codigo, $e->codigo);
+            igual($msg, $e->getMessage());
+        }
+    }
+});

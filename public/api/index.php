@@ -133,13 +133,13 @@ try {
     $pastaPrints = $config['PASTA_PRINTS'] ?? $pastaApp . '/dados/prints';
     $r->rota('POST', 'prints', function (array $c) use ($pastaPrints) {
         Prints::conferirEnvio($c['arquivos'], $c['post'], $c['tamanho_corpo'], $c['tipo_conteudo']);
+        $id = $c['post']['id'] ?? '';
+        $assuntoId = $c['post']['assunto_id'] ?? '';
         $ordem = $c['post']['ordem'] ?? '0';
-        if (!is_string($ordem) || !preg_match('/^-?\d{1,9}$/', $ordem)) {
-            throw new HttpErro('Ordem inválida.', 'ordem_invalida', 400);
-        }
+        Prints::conferirCampos($id, $assuntoId, $ordem);
         $print = (new Prints($c['db'], $pastaPrints))->receber(
-            (string) ($c['post']['id'] ?? ''),
-            (string) ($c['post']['assunto_id'] ?? ''),
+            $id,
+            $assuntoId,
             arquivoEnviado($c['arquivos']),
             (int) $ordem,
         );

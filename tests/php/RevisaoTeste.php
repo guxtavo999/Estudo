@@ -270,3 +270,27 @@ teste('card com a mesma frente gravado entre a chamada da IA e a gravação não
     igual(2, count($r['cards']), 'a frente repetida não é gravada');
     igual(3, count(rvCardsSalvos($db)), 'um existente + duas novas');
 });
+
+teste('orcamento de tokens por minuto estourado: nao chama a IA e vira 429 ocupada', function () {
+    $db = rvBanco();
+    rvNota($db, 1, 100, 'Texto.');
+    $ia = new RvFalsoIa(rvRespostaBoa());
+    try {
+        (new \Ia\Revisao($db, $ia, 100, fn() => 1800000000000))->gerar(rvId(1));
+        throw new \RuntimeException('não lançou');
+    } catch (\HttpErro $e) {
+        igual(429, $e->status);
+        igual('A IA está ocupada. Tente de novo em um minuto.', $e->getMessage());
+    }
+    igual(0, $ia->chamadas, 'a IA nao deve ser chamada');
+});
+
+teste('geracao registra no orcamento do minuto a estimativa (prompt/4 + 1500) apos a chamada', function () {
+    $db = rvBanco();
+    rvNota($db, 1, 100, 'Texto.');
+    $ia = new RvFalsoIa(rvRespostaBoa());
+    (new \Ia\Revisao($db, $ia, 100000, fn() => 1800000000000))->gerar(rvId(1));
+    $esperado = (int) ceil(strlen($ia->ultimoPrompt) / 4) + 1500;
+    $gasto = (int) $db->pdo()->query('SELECT tokens FROM uso_ia_minuto')->fetchColumn();
+    igual($esperado, $gasto);
+});

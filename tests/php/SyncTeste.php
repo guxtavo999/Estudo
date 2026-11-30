@@ -235,3 +235,54 @@ teste('falha nao-SyncErro em um item (PDOException) desfaz o lote inteiro', func
     igual(0, $n, 'materia do lote nao deve ficar gravada');
     igual(4, $db->proximoRev(), 'contador voltou ao estado anterior ao lote');
 });
+
+teste('campo de texto acima do tamanho da coluna vai para rejeitados com campo_invalido (por entidade)', function () {
+    $casos = [
+        ['materias', SYNC_MATERIA, ['nome' => str_repeat('a', 121), 'cor' => '#000000']],
+        ['materias', SYNC_MATERIA, ['nome' => 'X', 'cor' => str_repeat('a', 10)]],
+        ['assuntos', SYNC_ASSUNTO, ['materia_id' => SYNC_MATERIA, 'titulo' => str_repeat('a', 201)]],
+        ['notas', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'texto' => str_repeat('a', 16384)]],
+        ['prints', SYNC_NOTA, ['assunto_id' => str_repeat('a', 37)]],
+        ['bau_itens', SYNC_NOTA, ['tipo' => str_repeat('a', 9)]],
+        ['bau_itens', SYNC_NOTA, ['tipo' => 'video', 'titulo' => str_repeat('a', 301)]],
+        ['cards', SYNC_NOTA, ['tipo' => str_repeat('a', 11), 'conteudo' => 'c']],
+    ];
+    foreach ($casos as [$entidade, $id, $campos]) {
+        $sync = new Sync(testDb());
+        $r = $sync->enviar([sincMudanca($entidade, $id, $campos)]);
+        igual('campo_invalido', $r['rejeitados'][0]['codigo'] ?? null, "$entidade");
+        verdadeiro(!in_array($id, array_column($sync->puxar(0)['mudancas'][$entidade], 'id'), true), "$entidade nada gravado");
+    }
+});
+
+teste('campo de texto no limite exato da coluna e aceito (contado em caracteres, nao bytes)', function () {
+    $sync = new Sync(testDb());
+    $r = $sync->enviar([sincMudanca('materias', SYNC_MATERIA, ['nome' => str_repeat('ã', 120), 'cor' => '#000000'])]);
+    igual([], $r['rejeitados']);
+    $nome = array_column($sync->puxar(0)['mudancas']['materias'], 'nome', 'id')[SYNC_MATERIA] ?? '';
+    igual(120, mb_strlen($nome));
+});
+
+teste('edicao de nota apagada a ressuscita com a edicao aplicada', function () {
+    $sync = new Sync(testDb());
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['assunto_id' => SYNC_ASSUNTO, 'texto' => 'antigo', 'ordem' => 1])]);
+    $sync->enviar([sincMudanca('notas', SYNC_NOTA, [], null, true)]);
+    $r = $sync->enviar([sincMudanca('notas', SYNC_NOTA, ['texto' => 'novo'], 1)]);
+    igual([], $r['rejeitados']);
+    $linha = array_values(array_filter($sync->puxar(0)['mudancas']['notas'], fn($n) => $n['id'] === SYNC_NOTA))[0];
+    igual(null, $linha['apagado_em']);
+    igual('novo', $linha['texto']);
+    igual((int) $r['rev_atual'], (int) $linha['rev'], 'rev nova gravada');
+});
+
+teste('edicao de item apagado (nao nota) vai para rejeitados com codigo apagado e nao grava', function () {
+    $sync = new Sync(testDb());
+    $sync->enviar([sincMudanca('materias', SYNC_MATERIA, ['nome' => 'X', 'cor' => '#000000'])]);
+    $sync->enviar([sincMudanca('materias', SYNC_MATERIA, [], null, true)]);
+    $r = $sync->enviar([sincMudanca('materias', SYNC_MATERIA, ['nome' => 'Editado'])]);
+    igual('apagado', $r['rejeitados'][0]['codigo'] ?? null);
+    igual('Este item foi apagado em outro aparelho.', $r['rejeitados'][0]['erro'] ?? null);
+    $linha = array_values(array_filter($sync->puxar(0)['mudancas']['materias'], fn($m) => $m['id'] === SYNC_MATERIA))[0];
+    igual('X', $linha['nome']);
+    verdadeiro($linha['apagado_em'] !== null, 'continua apagada');
+});

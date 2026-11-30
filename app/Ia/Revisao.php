@@ -8,6 +8,7 @@ require_once __DIR__ . '/../Db.php';
 require_once __DIR__ . '/../Ids.php';
 require_once __DIR__ . '/../Roteador.php'; // HttpErro
 require_once __DIR__ . '/../Texto.php';
+require_once __DIR__ . '/Orcamento.php';
 
 // Geração de cards de revisão com IA. Usa só texto já transcrito (nunca imagens).
 // Erros de negócio e da IA saem como HttpErro (status e mensagem para o usuário).
@@ -28,8 +29,11 @@ final class Revisao
     private const NAO_REPETIR = 40;
     private const MINIMO_TRECHO = 200;
 
-    public function __construct(private \Db $db, private IaCliente $ia)
+    private Orcamento $orcamento;
+
+    public function __construct(private \Db $db, private IaCliente $ia, int $limiteTokensMin = 6000, ?callable $relogio = null)
     {
+        $this->orcamento = new Orcamento($db, $limiteTokensMin, $relogio);
     }
 
     // Gera até $quantidade cards do assunto. Devolve as linhas gravadas e as prints ainda sendo lidas.
@@ -44,14 +48,21 @@ final class Revisao
             );
         }
         $montado = $this->montar($material, $quantidade);
+        // Estimativa: ~4 caracteres por token do prompt, mais a saída máxima. Mesmo orçamento do minuto da transcrição.
+        $estimativa = (int) ceil(strlen($montado['prompt']) / 4) + self::MAX_TOKENS;
         try {
+            if (!$this->orcamento->podeGastar($estimativa)) {
+                throw new IaLimite(false);
+            }
             $texto = $this->ia->conversar([['role' => 'user', 'content' => $montado['prompt']]], [], true, self::MAX_TOKENS, self::TIMEOUT_S);
+            $this->orcamento->registrar($estimativa);
         } catch (IaLimite $e) {
             if ($e->diario) {
                 throw new \HttpErro('A IA atingiu o limite de hoje. Tente amanhã ou gere menos cards.', 'ia_limite_dia', 429);
             }
             throw new \HttpErro('A IA está ocupada. Tente de novo em um minuto.', 'ia_ocupada', 429);
         } catch (IaErro) {
+            $this->orcamento->registrar($estimativa);
             throw new \HttpErro('A IA não respondeu. Tente de novo.', 'ia_indisponivel', 502);
         }
 
@@ -74,7 +85,7 @@ final class Revisao
         if (!is_string($assuntoId) || !\Ids::valido($assuntoId)) {
             throw new \HttpErro('Assunto inválido.', 'assunto_invalido', 400);
         }
-        return (new self($db, $ia))->gerar($assuntoId);
+        return (new self($db, $ia, (int) ($config['IA_TOKENS_MIN'] ?? 6000)))->gerar($assuntoId);
     }
 
     // Prompt completo (instruções + conteúdo) de um assunto, com a quantidade padrão.

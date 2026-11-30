@@ -26,6 +26,20 @@ class Prints
         }
     }
 
+    // Campos do formulário devem ser texto: array vira "Array to string conversion" e corrompe o JSON da resposta.
+    public static function conferirCampos(mixed $id, mixed $assuntoId, mixed $ordem): void
+    {
+        if (!is_string($id)) {
+            throw new HttpErro('Identificador inválido.', 'identificador_invalido', 400);
+        }
+        if (!is_string($assuntoId)) {
+            throw new HttpErro('Assunto inválido.', 'assunto_invalido', 400);
+        }
+        if (!is_string($ordem) || !preg_match('/^-?\d{1,9}$/', $ordem)) {
+            throw new HttpErro('Ordem inválida.', 'ordem_invalida', 400);
+        }
+    }
+
     // Grava a imagem enviada e cria a linha com um rev novo. Id já existente: devolve a linha, sem gravar.
     public function receber(string $id, string $assuntoId, string $caminhoTemp, int $ordem): array
     {

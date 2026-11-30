@@ -38,6 +38,19 @@ final class Sync
     ];
 
     // Campos obrigatórios para criar uma linha nova, e padrões para os que faltam.
+    // Tamanho máximo, em caracteres, dos campos de texto: o VARCHAR da coluna (schema.sql).
+    // Campos TEXT usam 16383 caracteres, que cabem em 65535 bytes mesmo em utf8mb4.
+    private const TAMANHOS = [
+        'materias' => ['nome' => 120, 'cor' => 9],
+        'assuntos' => ['materia_id' => 36, 'titulo' => 200, 'etiquetas' => 16383],
+        'notas' => ['assunto_id' => 36, 'texto' => 16383],
+        'prints' => ['assunto_id' => 36],
+        'bau_itens' => ['tipo' => 8, 'url' => 16383, 'titulo' => 300, 'autor' => 200, 'imagem' => 16383, 'estado' => 12, 'materia_id' => 36, 'nota' => 16383],
+        'cards' => ['assunto_id' => 36, 'materia_id' => 36, 'tipo' => 10, 'conteudo' => 16383, 'origem' => 16383],
+        'atividade' => [],
+    ];
+
+    // Campos obrigatórios para criar uma linha nova, e padrões para os que faltam.
     private const OBRIGATORIOS = [
         'materias' => ['nome', 'cor'],
         'assuntos' => ['materia_id', 'titulo'],
@@ -143,6 +156,9 @@ final class Sync
             if (!$this->tipoValido(self::TIPOS[$entidade][$campo], $valor)) {
                 throw new SyncErro("Campo inválido: $campo.", 'campo_invalido');
             }
+            if (is_string($valor) && mb_strlen($valor, 'UTF-8') > (self::TAMANHOS[$entidade][$campo] ?? PHP_INT_MAX)) {
+                throw new SyncErro("Campo muito longo: $campo.", 'campo_invalido');
+            }
         }
         return [
             'entidade' => $entidade,
@@ -189,9 +205,15 @@ final class Sync
             return [$rev, null];
         }
 
+        // Edição de item apagado: notas voltam (a edição não pode sumir); os outros são recusados.
+        $ressuscitar = $linha !== null && $linha['apagado_em'] !== null;
+        if ($ressuscitar && $entidade !== 'notas') {
+            throw new SyncErro('Este item foi apagado em outro aparelho.', 'apagado');
+        }
+
         $campos = $m['campos'];
         $conflito = null;
-        if ($linha !== null && $entidade === 'notas' && array_key_exists('texto', $campos)) {
+        if ($linha !== null && !$ressuscitar && $entidade === 'notas' && array_key_exists('texto', $campos)) {
             // Reenvio de criação (base_rev null) conta como base 0: texto igual não gera nada.
             $base = $m['base_rev'] ?? 0;
             if ($campos['texto'] !== $linha['texto'] && $base < (int) $linha['rev']) {
@@ -208,10 +230,10 @@ final class Sync
             }
             return [$this->inserir($entidade, $m['id'], $campos), $conflito];
         }
-        if ($campos === []) {
+        if ($campos === [] && !$ressuscitar) {
             return [null, $conflito];
         }
-        return [$this->atualizar($entidade, $m['id'], $campos), $conflito];
+        return [$this->atualizar($entidade, $m['id'], $campos, $ressuscitar), $conflito];
     }
 
     private function inserir(string $entidade, string $id, array $campos): int
@@ -231,12 +253,15 @@ final class Sync
         return $rev;
     }
 
-    private function atualizar(string $entidade, string $id, array $campos): int
+    private function atualizar(string $entidade, string $id, array $campos, bool $reviver = false): int
     {
         $rev = $this->db->proximoRev();
         $agora = $this->db->agoraMs();
-        $atribuicoes = implode(', ', array_map(fn($c) => "$c = ?", array_keys($campos)));
-        $sql = "UPDATE $entidade SET $atribuicoes, rev = ?, atualizado_em = ? WHERE id = ?";
+        $atribuicoes = array_map(fn($c) => "$c = ?", array_keys($campos));
+        if ($reviver) {
+            $atribuicoes[] = 'apagado_em = NULL';
+        }
+        $sql = 'UPDATE ' . $entidade . ' SET ' . implode(', ', $atribuicoes) . ', rev = ?, atualizado_em = ? WHERE id = ?';
         $this->db->pdo()->prepare($sql)->execute([...array_values($campos), $rev, $agora, $id]);
         return $rev;
     }

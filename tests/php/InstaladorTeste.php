@@ -79,12 +79,46 @@ teste('instalar em banco vazio cria esquema e trava', function () {
     apagarPastaInstalador($pasta);
 });
 
-teste('instalar pela web nao faz nada quando usuario ja existe', function () {
-    $pdo = bancoAntigoInstalador();
+teste('instalar pela web nao faz nada quando a instalacao esta completa', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    Db::aplicarSchema($pdo, $sql);
+    $pdo->exec('DROP TABLE uso_ia_minuto');
+    $pdo->exec('CREATE TABLE uso_ia_minuto (minuto BIGINT PRIMARY KEY, tokens INT NOT NULL DEFAULT 0)');
     $pasta = pastaTemporariaInstalador();
-    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta, true);
+    $r = Instalador::instalar($pdo, $sql, $pasta, true);
     igual(Instalador::JA_INSTALADO, $r['resultado']);
-    igual(false, Instalador::tabelaExiste($pdo, 'uso_ia_minuto'), 'nao deveria migrar pela web');
+    igual([], $r['migracoes']);
+    apagarPastaInstalador($pasta);
+});
+
+teste('instalacao parcial: re-run recria as tabelas que faltam e preserva os dados', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    Instalador::instalar($pdo, $sql, $pasta);
+    $pdo->exec("INSERT INTO materias (id, rev, criado_em, atualizado_em, nome, cor, ordem) VALUES ('extra', 9, 0, 0, 'Extra', '#000000', 9)");
+    $pdo->exec('DROP TABLE uso_ia_minuto');
+    $pdo->exec('DROP TABLE sessoes');
+    $r = Instalador::instalar($pdo, $sql, $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual([], Instalador::faltantes($pdo));
+    verdadeiro(Instalador::tabelaExiste($pdo, 'sessoes'), 'sessoes nao recriada');
+    verdadeiro(Instalador::tabelaExiste($pdo, 'uso_ia_minuto'), 'uso_ia_minuto nao recriada');
+    igual(4, (int) $pdo->query('SELECT COUNT(*) FROM materias')->fetchColumn(), 'materias preservadas, sem seed duplicado');
+    apagarPastaInstalador($pasta);
+});
+
+teste('instalacao sem o usuario (interrompida no inicio) e completada sem duplicar seeds', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    Db::aplicarSchema($pdo, $sql);
+    $pdo->exec('DROP TABLE usuario');
+    $r = Instalador::instalar($pdo, $sql, $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual([], Instalador::faltantes($pdo));
+    igual(3, (int) $pdo->query('SELECT COUNT(*) FROM materias')->fetchColumn());
     apagarPastaInstalador($pasta);
 });
 
