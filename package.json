@@ -1,0 +1,10 @@
+{
+  "name": "app-estudos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App de estudos (PWA). Sem dependências de runtime: o backend roda em PHP puro.",
+  "scripts": {
+    "test": "node --test tests/js/",
+    "test:php": "php tests/php/rodar.php"
+  }
+}
