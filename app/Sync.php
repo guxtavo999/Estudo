@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/Db.php';
+require_once __DIR__ . '/Ids.php';
 
 // Erro de um item da sincronização; a mensagem é mostrada ao usuário.
 // Vai para 'rejeitados' da resposta; só o envelope malformado vira erro HTTP.
@@ -167,8 +168,7 @@ final class Sync
         if ($entidade === 'atividade') {
             return (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $id);
         }
-        return (bool) preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id)
-            || (bool) preg_match('/^[0-9a-f]{32}$/i', $id);
+        return Ids::valido($id);
     }
 
     // Grava uma mudança normalizada. Devolve [rev gravada ou null, conflito ou null].

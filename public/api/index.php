@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../app/Db.php';
 require_once __DIR__ . '/../../app/Auth.php';
 require_once __DIR__ . '/../../app/Roteador.php';
 require_once __DIR__ . '/../../app/Sync.php';
+require_once __DIR__ . '/../../app/Prints.php';
 
 const COOKIE_SESSAO = 'estudos_sessao';
 const VALIDADE_COOKIE_S = 365 * 24 * 60 * 60;
@@ -31,6 +32,33 @@ function senhaDo(array $corpo): string
         throw new HttpErro('Informe a senha.', 'senha_ausente', 400);
     }
     return $corpo['senha'];
+}
+
+// Arquivo enviado no campo 'arquivo' do multipart. Erros do PHP viram mensagens para o usuário.
+function arquivoEnviado(array $arquivos): string
+{
+    $envio = $arquivos['arquivo'] ?? null;
+    if (!is_array($envio)) {
+        throw new HttpErro('Envie uma imagem.', 'arquivo_ausente', 400);
+    }
+    $codigo = (int) ($envio['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($codigo === UPLOAD_ERR_INI_SIZE || $codigo === UPLOAD_ERR_FORM_SIZE) {
+        throw new HttpErro('A imagem passou de 8 MB.', 'imagem_grande', 413);
+    }
+    if ($codigo !== UPLOAD_ERR_OK) {
+        throw new HttpErro('Não foi possível receber a imagem. Tente de novo.', 'upload_invalido', 400);
+    }
+    return (string) $envio['tmp_name'];
+}
+
+// Tipo HTTP pela extensão gravada (o upload já validou o conteúdo como JPG, PNG ou WebP).
+function tipoDaImagem(string $arquivo): string
+{
+    return match (strtolower(pathinfo($arquivo, PATHINFO_EXTENSION))) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        default => 'image/jpeg',
+    };
 }
 
 try {
@@ -84,6 +112,34 @@ try {
         return (new Sync($c['db']))->puxar((int) $desde);
     }, true);
 
+    $pastaPrints = $config['PASTA_PRINTS'] ?? __DIR__ . '/../../app/dados/prints';
+    $r->rota('POST', 'prints', function (array $c) use ($pastaPrints) {
+        $ordem = $c['post']['ordem'] ?? '0';
+        if (!is_string($ordem) || !preg_match('/^-?\d{1,9}$/', $ordem)) {
+            throw new HttpErro('Ordem inválida.', 'ordem_invalida', 400);
+        }
+        $print = (new Prints($c['db'], $pastaPrints))->receber(
+            (string) ($c['post']['id'] ?? ''),
+            (string) ($c['post']['assunto_id'] ?? ''),
+            arquivoEnviado($c['arquivos']),
+            (int) $ordem,
+        );
+        return ['print' => $print];
+    }, true);
+    $r->rota('GET', 'prints/(?<id>[^/]+)/arquivo', function (array $c) use ($pastaPrints) {
+        $caminho = (new Prints($c['db'], $pastaPrints))->caminhoArquivo($c['params']['id']);
+        if (!is_file($caminho)) {
+            throw new HttpErro('Print não encontrado.', 'print_nao_encontrado', 404);
+        }
+        // Resposta binária: cabeçalhos e corpo saem aqui, sem passar por responder().
+        header('Content-Type: ' . tipoDaImagem($caminho));
+        header('Content-Length: ' . filesize($caminho));
+        header('Cache-Control: private, max-age=31536000, immutable');
+        header('X-Content-Type-Options: nosniff');
+        readfile($caminho);
+        exit;
+    }, true);
+
     $achado = $r->resolver($metodo, $caminho['rota']);
     if ($achado === null) {
         erro('Rota não encontrada.', 'nao_encontrado', 404);
@@ -102,6 +158,9 @@ try {
         'auth' => $auth,
         'db' => $db,
         'get' => $_GET,
+        'post' => $_POST,
+        'arquivos' => $_FILES,
+        'params' => $achado['params'],
         'token' => $token,
         'corpo' => is_array($corpo) ? $corpo : [],
         'ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0', // só REMOTE_ADDR: X-Forwarded-For é ignorado
