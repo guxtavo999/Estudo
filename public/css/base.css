@@ -23,6 +23,11 @@
   color-scheme: dark;
 }
 
+/* O atributo hidden precisa vencer display definido pelos componentes. */
+[hidden] {
+  display: none !important;
+}
+
 *,
 *::before,
 *::after {

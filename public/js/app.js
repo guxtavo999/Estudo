@@ -1,12 +1,13 @@
 // Casca do app: rotas por hash, trilho (computador), barra inferior (celular), login e avisos.
 // Rotas: #inicio, #materia/<id>, #assunto/<id>, #bau, #revisao?materia=<id>|assunto=<id>, #busca.
 import * as db from './dados/db.js';
-import { chamar, SemSessao, SemRede } from './dados/api.js';
+import { chamar } from './dados/api.js';
 import { aoMudar, iniciarSincronizacao, sincronizar } from './dados/sync.js';
 import { aviso } from './ui/aviso.js';
 import { el, corSegura, plural } from './ui/dom.js';
 import { menuConta } from './ui/conta.js';
 import { resumoInicio } from './telas/inicio-dados.js';
+import { decidirInicio } from './boot.js';
 
 const TELAS = ['inicio', 'materia', 'assunto', 'bau', 'revisao', 'busca'];
 const COM_ID = new Set(['materia', 'assunto']);
@@ -16,6 +17,7 @@ const trilho = document.getElementById('trilho');
 const barra = document.getElementById('barra-cel');
 
 let logado = false;
+let estadoApp = 'carregando'; // carregando | app | login | erro
 let temSenha = true;
 let loginAberto = false;
 let sincronizando = false;
@@ -61,7 +63,7 @@ function marcarAtual(tela, params) {
 }
 
 async function renderizar() {
-  if (!logado) return mostrarLogin();
+  if (!logado) return;
   const minha = ++turno;
   const { tela, params } = lerRota();
   const modulo = await import(`./telas/${tela}.js`);
@@ -128,31 +130,66 @@ function irParaMaterias() {
 }
 
 // Login: sem perder a tela atual (o endereço não muda). Só uma tela de login por vez.
-async function mostrarLogin() {
+// Login: sem perder a tela atual (o endereço não muda). Só uma tela de login por vez.
+async function mostrarLogin(temSenhaConhecida) {
   logado = false;
+  estadoApp = 'login';
   document.body.classList.add('sem-sessao');
   if (loginAberto) return;
   loginAberto = true;
   if (limpar) limpar();
   limpar = null;
-  try {
-    const estado = await chamar('./api/estado');
-    temSenha = estado.temSenha;
-  } catch {
-    // sem rede: mantém o último valor conhecido
+  await db.meta('sessao', false).catch(() => {});
+  if (typeof temSenhaConhecida === 'boolean') {
+    temSenha = temSenhaConhecida;
+  } else {
+    try {
+      temSenha = (await chamar('./api/estado')).temSenha;
+    } catch {
+      // sem rede: mantém o último valor conhecido
+    }
   }
   const modulo = await import('./telas/login.js');
-  modulo.montar(principal, {
-    temSenha,
-    aoEntrar: aoEntrarNoApp,
-  });
   trilho.replaceChildren();
   barra.replaceChildren();
+  modulo.montar(principal, { temSenha, aoEntrar: aoEntrarNoApp });
+}
+
+// Tela cheia quando não dá para confirmar a sessão. "Tentar de novo" refaz a abertura.
+function mostrarErro(mensagem) {
+  logado = false;
+  estadoApp = 'erro';
+  document.body.classList.add('sem-sessao');
+  if (limpar) limpar();
+  limpar = null;
+  trilho.replaceChildren();
+  barra.replaceChildren();
+  const botao = el('button', { classe: 'btn', type: 'button', texto: 'Tentar de novo' });
+  botao.addEventListener('click', () => {
+    botao.disabled = true;
+    abrirApp().finally(() => { botao.disabled = false; });
+  });
+  principal.replaceChildren(
+    el('section', { classe: 'login', 'aria-labelledby': 'erro-titulo' }, [
+      el('div', { classe: 'login-cartao' }, [
+        el('h1', { id: 'erro-titulo', texto: 'Não foi possível abrir o app' }),
+        el('p', { role: 'alert', texto: mensagem }),
+        botao,
+      ]),
+    ]),
+  );
 }
 
 function aoEntrarNoApp() {
   loginAberto = false;
+  db.meta('sessao', true).catch(() => {});
+  entrarNoApp();
+}
+
+// Mostra o app (sessão confirmada ou dados locais offline).
+function entrarNoApp() {
   logado = true;
+  estadoApp = 'app';
   document.body.classList.remove('sem-sessao');
   ligarSincronizacao();
   atualizarTrilho();
@@ -168,9 +205,33 @@ function ligarSincronizacao() {
   iniciarSincronizacao();
 }
 
-async function iniciar() {
-  window.addEventListener('hashchange', () => { if (logado) renderizar(); else mostrarLogin(); });
-  window.addEventListener('estudos:precisa-login', mostrarLogin);
+// Consulta a sessão e decide a tela (regras em boot.js).
+async function abrirApp() {
+  estadoApp = 'carregando';
+  let estado = null;
+  let erro = null;
+  try {
+    estado = await chamar('./api/estado');
+  } catch (e) {
+    erro = e;
+  }
+  const sessaoConhecida = (await db.meta('sessao').catch(() => undefined)) === true;
+  const d = decidirInicio({ estado, erro, sessaoConhecida });
+  if (d.acao === 'app') {
+    db.meta('sessao', true).catch(() => {});
+    entrarNoApp();
+  } else if (d.acao === 'cache') {
+    entrarNoApp();
+  } else if (d.acao === 'login') {
+    mostrarLogin(d.temSenha);
+  } else {
+    mostrarErro(d.mensagem);
+  }
+}
+
+function registrarOuvintes() {
+  window.addEventListener('hashchange', () => { if (logado) renderizar(); });
+  window.addEventListener('estudos:precisa-login', () => mostrarLogin());
   window.addEventListener('estudos:rejeitado', (e) => aviso(e.detail?.erro ?? 'Algumas mudanças não foram aceitas.', 'erro'));
   aoMudar(() => atualizarTrilho());
   window.addEventListener('keydown', (e) => {
@@ -179,21 +240,7 @@ async function iniciar() {
       window.dispatchEvent(new Event('estudos:buscar'));
     }
   });
-
-  try {
-    const estado = await chamar('./api/estado');
-    temSenha = estado.temSenha;
-    if (!estado.logado) return mostrarLogin();
-    logado = true;
-  } catch (e) {
-    if (e instanceof SemSessao) return mostrarLogin();
-    // Sem rede: abre com os dados locais. A sincronização tenta de novo depois.
-    if (!(e instanceof SemRede)) aviso(e.message, 'erro');
-    logado = true;
-  }
-  ligarSincronizacao();
-  await atualizarTrilho();
-  renderizar();
 }
 
-iniciar();
+registrarOuvintes();
+abrirApp();

@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../app/Auth.php';
 require_once __DIR__ . '/../../app/Roteador.php';
 require_once __DIR__ . '/../../app/Sync.php';
 require_once __DIR__ . '/../../app/Prints.php';
+require_once __DIR__ . '/../../app/ConfiguracaoBanco.php';
 
 const COOKIE_SESSAO = 'estudos_sessao';
 const VALIDADE_COOKIE_S = 365 * 24 * 60 * 60;
@@ -62,7 +63,7 @@ function tipoDaImagem(string $arquivo): string
 }
 
 try {
-    if (empty($config['banco'])) {
+    if (!ConfiguracaoBanco::bancoConfigurado($config)) {
         erro('Configuração do servidor ausente.', 'config_ausente', 500);
     }
 

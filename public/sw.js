@@ -11,6 +11,7 @@ const ASSETS = [
   './css/base.css',
   './css/telas.css',
   './js/app.js',
+  './js/boot.js',
   './js/dados/api.js',
   './js/dados/db.js',
   './js/dados/sync.js',
