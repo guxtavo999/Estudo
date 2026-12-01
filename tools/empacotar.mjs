@@ -29,22 +29,37 @@ function dosDataHora(d = new Date()) {
 }
 
 // entradas: [{ nome: 'pasta/arquivo.txt', dados: Buffer }]. Devolve o zip inteiro como Buffer.
-export function montarZip(entradas) {
+// Pastas entram como entradas próprias ("css/", "js/telas/"): alguns extratores (ex.: o Gerenciador de
+// Arquivos da Hostinger) não criam pastas intermediárias e achatam tudo na raiz sem elas.
+export function comPastas(entradas) {
+  const pastas = new Set();
+  for (const { nome } of entradas) {
+    const partes = nome.split('/');
+    for (let i = 1; i < partes.length; i++) pastas.add(partes.slice(0, i).join('/') + '/');
+  }
+  return [...[...pastas].sort().map((nome) => ({ nome, pasta: true })), ...entradas];
+}
+
+export function montarZip(entradasArquivos) {
+  const entradas = comPastas(entradasArquivos);
   const { hora, data } = dosDataHora();
   const partes = [];
   const central = [];
   let offset = 0;
 
-  for (const { nome, dados } of entradas) {
+  for (const { nome, dados = Buffer.alloc(0), pasta = false } of entradas) {
     const nomeBuf = Buffer.from(nome, 'utf8');
-    const comprimido = deflateRawSync(dados);
-    const crc = crc32(dados);
+    const comprimido = pasta ? Buffer.alloc(0) : deflateRawSync(dados);
+    const crc = pasta ? 0 : crc32(dados);
+    const metodo = pasta ? 0 : 8;
+    // Atributos Unix (pasta 755, arquivo 644) + bit de pasta do DOS.
+    const atributos = pasta ? ((0o40755 << 16) | 0x10) >>> 0 : (0o100644 << 16) >>> 0;
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0x0800, 6); // nomes em UTF-8
-    local.writeUInt16LE(8, 8); // deflate
+    local.writeUInt16LE(metodo, 8); // 8 = deflate, 0 = pasta
     local.writeUInt16LE(hora, 10);
     local.writeUInt16LE(data, 12);
     local.writeUInt32LE(crc, 14);
@@ -56,16 +71,17 @@ export function montarZip(entradas) {
 
     const cd = Buffer.alloc(46);
     cd.writeUInt32LE(0x02014b50, 0);
-    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE((3 << 8) | 20, 4); // criado em Unix: os atributos abaixo valem
     cd.writeUInt16LE(20, 6);
     cd.writeUInt16LE(0x0800, 8);
-    cd.writeUInt16LE(8, 10);
+    cd.writeUInt16LE(metodo, 10);
     cd.writeUInt16LE(hora, 12);
     cd.writeUInt16LE(data, 14);
     cd.writeUInt32LE(crc, 16);
     cd.writeUInt32LE(comprimido.length, 20);
     cd.writeUInt32LE(dados.length, 24);
     cd.writeUInt16LE(nomeBuf.length, 28);
+    cd.writeUInt32LE(atributos, 38);
     cd.writeUInt32LE(offset, 42);
     central.push(cd, nomeBuf);
 

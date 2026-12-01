@@ -13,6 +13,8 @@ function lerZip(buf) {
   const total = buf.readUInt16LE(fim + 10);
   let p = buf.readUInt32LE(fim + 16);
   const saida = {};
+  const pastas = [];
+  Object.defineProperty(saida, 'pastas', { value: pastas, enumerable: false });
   for (let i = 0; i < total; i++) {
     assert.equal(buf.readUInt32LE(p), 0x02014b50, 'entrada do diretório central inválida');
     const tamanho = buf.readUInt32LE(p + 20);
@@ -22,7 +24,8 @@ function lerZip(buf) {
     const local = offset;
     const nomeLocal = buf.readUInt16LE(local + 26);
     const inicio = local + 30 + nomeLocal;
-    saida[nome] = inflateRawSync(buf.subarray(inicio, inicio + tamanho));
+    if (!nome.endsWith('/')) saida[nome] = inflateRawSync(buf.subarray(inicio, inicio + tamanho));
+    else pastas.push(nome);
     p += 46 + nomeLen;
   }
   return saida;
@@ -51,6 +54,15 @@ test('zip ida e volta preserva nomes e conteudo (UTF-8 incluso)', () => {
   assert.deepEqual(Object.keys(lido).sort(), ['index.html', 'js/telas/inglês.js']);
   assert.equal(lido['index.html'].toString(), '<h1>oi</h1>');
   assert.equal(lido['js/telas/inglês.js'].toString(), 'export const x = 1;');
+});
+
+test('zip traz entradas de pasta antes dos arquivos (extratores que não criam pastas)', () => {
+  const lido = lerZip(montarZip([
+    { nome: 'index.html', dados: Buffer.from('x') },
+    { nome: 'js/telas/a.js', dados: Buffer.from('y') },
+    { nome: 'api/index.php', dados: Buffer.from('z') },
+  ]));
+  assert.deepEqual(lido.pastas, ['api/', 'js/', 'js/telas/']);
 });
 
 test('empacotarPasta do app deixa de fora config.php, dados/ e sqlite', () => {
