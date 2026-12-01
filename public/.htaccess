@@ -25,6 +25,11 @@ RewriteRule ^api/ api/index.php [L,QSA]
 <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
 Header set Cache-Control "no-cache"
 </FilesMatch>
+# JS e CSS: o CDN da Hostinger guardava versões antigas depois de publicar. Com no-cache ele confere com o servidor
+# a cada pedido; o app continua rápido e offline porque o service worker guarda esses arquivos.
+<FilesMatch "\.(js|css)$">
+Header set Cache-Control "no-cache"
+</FilesMatch>
 </IfModule>
 
 <IfModule mod_mime.c>
