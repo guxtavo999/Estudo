@@ -1,10 +1,12 @@
 // Camada fina sobre IndexedDB. Sem regra de negócio: só guarda e devolve linhas.
-// Um store por entidade, mais 'fila', 'meta' e 'prints_pendentes'.
+// Um store por entidade, mais 'fila', 'meta', 'prints_pendentes' e 'arquivos_pendentes'.
 import { aviso } from '../ui/aviso.js';
 
 const NOME = 'estudos';
-const VERSAO = 1;
-export const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade'];
+const VERSAO = 2;
+export const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
+const LOJAS_EXTRAS = ['fila', 'meta', 'prints_pendentes', 'arquivos_pendentes'];
+const CHAVE_DA_LOJA = { fila: 'chave', meta: 'chave' };
 
 let conexao = null;
 
@@ -12,12 +14,15 @@ function abrir() {
   if (conexao) return conexao;
   conexao = new Promise((resolver, rejeitar) => {
     const req = indexedDB.open(NOME, VERSAO);
-    req.onupgradeneeded = () => {
+    // Cria só as lojas que faltam: quem já tem a versão 1 mantém os dados e ganha as novas.
+    req.onupgradeneeded = (ev) => {
       const bd = req.result;
-      for (const e of ENTIDADES) bd.createObjectStore(e, { keyPath: 'id' });
-      bd.createObjectStore('fila', { keyPath: 'chave' });
-      bd.createObjectStore('meta', { keyPath: 'chave' });
-      bd.createObjectStore('prints_pendentes', { keyPath: 'id' });
+      for (const nome of [...ENTIDADES, ...LOJAS_EXTRAS]) {
+        if (!bd.objectStoreNames.contains(nome)) bd.createObjectStore(nome, { keyPath: CHAVE_DA_LOJA[nome] ?? 'id' });
+      }
+      // Versão 1 descartava entidades que não conhecia (ex.: bau_categorias) mas avançava o rev:
+      // zerar o rev faz a próxima sincronização puxar tudo de novo.
+      if (ev.oldVersion >= 1 && ev.oldVersion < 2) req.transaction.objectStore('meta').delete('rev');
     };
     // Outra aba ainda usa a versão antiga: a abertura espera até ela fechar. Avisa o usuário enquanto espera.
     req.onblocked = () => aviso('Feche outras abas do app para atualizar.', 'erro');
@@ -130,9 +135,32 @@ export async function printsPendentesTodos() {
   return pedido(bd.transaction('prints_pendentes').objectStore('prints_pendentes').getAll());
 }
 
-// Apaga todas as lojas locais (fila, meta e prints pendentes inclusos). Usado ao sair do aparelho.
+export async function arquivoPendenteGravar(registro) {
+  return transacao(['arquivos_pendentes'], 'readwrite', (tx) => {
+    tx.objectStore('arquivos_pendentes').put(registro);
+  });
+}
+
+export async function arquivoPendentePegar(id) {
+  const bd = await abrir();
+  const valor = await pedido(bd.transaction('arquivos_pendentes').objectStore('arquivos_pendentes').get(id));
+  return valor ?? null;
+}
+
+export async function arquivoPendenteApagar(id) {
+  return transacao(['arquivos_pendentes'], 'readwrite', (tx) => {
+    tx.objectStore('arquivos_pendentes').delete(id);
+  });
+}
+
+export async function arquivosPendentesTodos() {
+  const bd = await abrir();
+  return pedido(bd.transaction('arquivos_pendentes').objectStore('arquivos_pendentes').getAll());
+}
+
+// Apaga todas as lojas locais (fila, meta e pendências inclusas). Usado ao sair do aparelho.
 export async function apagarTudo() {
-  const lojas = [...ENTIDADES, 'fila', 'meta', 'prints_pendentes'];
+  const lojas = [...ENTIDADES, ...LOJAS_EXTRAS];
   return transacao(lojas, 'readwrite', (tx) => {
     for (const nome of lojas) tx.objectStore(nome).clear();
   });

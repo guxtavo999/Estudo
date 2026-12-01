@@ -131,6 +131,43 @@ export function criarSync({
     return enviados;
   }
 
+  // Arquivos do Baú pendentes. Rodam antes de enviarFila: uma edição (nota, categoria) feita enquanto o
+  // arquivo estava pendente só chega ao servidor depois que a linha existe lá.
+  async function enviarArquivos() {
+    let enviados = 0;
+    const pendentes = await trava(() => db.arquivosPendentesTodos());
+    for (const a of pendentes) {
+      const formulario = new FormData();
+      formulario.append('id', a.id);
+      formulario.append('nome', a.nome);
+      if (a.categoria_id) formulario.append('categoria_id', a.categoria_id);
+      formulario.append('arquivo', a.blob, a.nome);
+      try {
+        await chamar('./api/bau/arquivos', { metodo: 'POST', formulario });
+      } catch (e) {
+        if (!(e instanceof ErroApi) || !CODIGOS_PRINT_PERMANENTES.includes(e.status)) throw e;
+        await trava(async () => {
+          await db.arquivoPendenteApagar(a.id);
+          await db.apagarLocal('bau_itens', a.id);
+        });
+        emitir('estudos:rejeitado', { entidade: 'bau_itens', id: a.id, codigo: e.codigo, erro: e.message });
+        avisar();
+        continue;
+      }
+      // Enviado: a linha local deixa de ser pendente (o pull traz a versão do servidor em seguida).
+      await trava(async () => {
+        await db.arquivoPendenteApagar(a.id);
+        const local = await db.pegar('bau_itens', a.id);
+        if (local) {
+          const { pendente, ...resto } = local;
+          await db.gravarLocal('bau_itens', [resto]);
+        }
+      });
+      enviados++;
+    }
+    return enviados;
+  }
+
   async function puxar() {
     const desde = (await db.meta('rev')) ?? 0;
     const resposta = await chamar(`./api/sync?desde=${desde}`);
@@ -163,7 +200,8 @@ export function criarSync({
     let enviadas = 0;
     let recebidas = 0;
     try {
-      if (!encerrado) enviadas = await enviarFila();
+      if (!encerrado) enviadas = await enviarArquivos();
+      if (!encerrado) enviadas += await enviarFila();
       if (!encerrado) enviadas += await enviarPrints();
       if (!encerrado) recebidas = await puxar();
     } catch (e) {
@@ -230,10 +268,40 @@ export function criarSync({
     return id;
   }
 
+  // Guarda um arquivo do Baú para envio. A linha local aparece na hora, marcada como pendente.
+  async function enviarArquivo({ blob, nome, mime, categoria_id = null }) {
+    const id = uuid();
+    const titulo = nome.replace(/\.[^.]+$/, '') || nome;
+    await trava(async () => {
+      await db.arquivoPendenteGravar({ id, blob, nome, mime, categoria_id });
+      await db.gravarLocal('bau_itens', [{
+        id, tipo: 'arquivo', titulo, arquivo_nome: nome, arquivo_mime: mime, arquivo_bytes: blob.size,
+        categoria_id, criado_em: Date.now(), apagado_em: null, pendente: true,
+      }]);
+    });
+    avisar();
+    if (automatico) sincronizar().catch(() => {});
+    return id;
+  }
+
+  // Arquivo pendente nunca chegou ao servidor: sai só do aparelho. Enviado: entra na fila de exclusão.
+  async function apagarArquivo(item) {
+    if (!item.pendente) return apagar('bau_itens', item.id);
+    await trava(async () => {
+      await db.arquivoPendenteApagar(item.id);
+      await db.apagarLocal('bau_itens', item.id);
+      const fila = await db.filaTodos();
+      await db.filaGravar(fila.filter((f) => !(f.entidade === 'bau_itens' && f.id === item.id)));
+    });
+    avisar();
+  }
+
   return {
     salvar,
     apagar,
     enviarPrint,
+    enviarArquivo,
+    apagarArquivo,
     sincronizar,
     aguardar,
     // Para novas etapas e devolve promessa que resolve quando a execução em curso acaba.
@@ -258,6 +326,8 @@ const padrao = criarSync();
 export const salvar = (...args) => padrao.salvar(...args);
 export const apagar = (...args) => padrao.apagar(...args);
 export const enviarPrint = (...args) => padrao.enviarPrint(...args);
+export const enviarArquivo = (...args) => padrao.enviarArquivo(...args);
+export const apagarArquivo = (...args) => padrao.apagarArquivo(...args);
 export const sincronizar = () => padrao.sincronizar();
 export const aguardarSincronizacao = () => padrao.aguardar();
 export const aoMudar = (fn) => padrao.aoMudar(fn);

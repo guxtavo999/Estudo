@@ -77,6 +77,9 @@ function dbFalso() {
     async printPendenteGravar(r) { loja('prints_pendentes').set(r.id, r); },
     async printPendenteApagar(id) { loja('prints_pendentes').delete(id); },
     async printsPendentesTodos() { return [...loja('prints_pendentes').values()]; },
+    async arquivoPendenteGravar(r) { loja('arquivos_pendentes').set(r.id, r); },
+    async arquivoPendenteApagar(id) { loja('arquivos_pendentes').delete(id); },
+    async arquivosPendentesTodos() { return [...loja('arquivos_pendentes').values()]; },
   };
   // Cada operação cede a vez antes de rodar: deixa intercalar operações concorrentes de verdade.
   for (const k of Object.keys(obj)) {
@@ -360,4 +363,57 @@ test('encerrar espera o pull em curso e nada é gravado nem buscado depois disso
   for (let i = 0; i < 5; i++) await tick();
   assert.equal(pulls, 1);
   assert.equal((await db.todos('notas')).length, 0, 'nenhuma escrita depois do encerramento');
+});
+
+test('arquivo do Baú: aparece local na hora, sobe antes da fila e deixa de ser pendente', async () => {
+  const db = dbFalso();
+  const ordem = [];
+  let formulario = null;
+  const chamar = async (caminho, opcoes) => {
+    if (caminho === './api/bau/arquivos') { ordem.push('arquivo'); formulario = opcoes.formulario; return { ok: true, item: {} }; }
+    if (caminho === './api/sync' && opcoes?.metodo === 'POST') { ordem.push('fila'); return { ok: true, rev_atual: 1, conflitos: [], rejeitados: [] }; }
+    return { ok: true, rev_atual: 0, mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  const id = await s.enviarArquivo({ blob: new Blob(['%PDF-1']), nome: 'Currículo.pdf', mime: 'application/pdf', categoria_id: 'c1' });
+  const local = await db.pegar('bau_itens', id);
+  assert.equal(local.tipo, 'arquivo');
+  assert.equal(local.titulo, 'Currículo');
+  assert.equal(local.pendente, true);
+  await s.salvar('bau_itens', { id, nota: 'versão de dezembro' });
+  await s.sincronizar();
+  assert.deepEqual(ordem, ['arquivo', 'fila']);
+  assert.equal(formulario.get('id'), id);
+  assert.equal(formulario.get('nome'), 'Currículo.pdf');
+  assert.equal(formulario.get('categoria_id'), 'c1');
+  assert.equal((await db.arquivosPendentesTodos()).length, 0);
+  assert.equal((await db.pegar('bau_itens', id)).pendente, undefined);
+});
+
+test('arquivo do Baú: 415 descarta pendência e linha local e emite estudos:rejeitado', async () => {
+  const db = dbFalso();
+  const alvo = new EventTarget();
+  let evento = null;
+  alvo.addEventListener('estudos:rejeitado', (e) => { evento = e.detail; });
+  const chamar = async (caminho) => {
+    if (caminho === './api/bau/arquivos') throw new ErroApi('Envie uma foto (JPG, PNG ou WebP) ou um PDF.', 'tipo_invalido', 415);
+    return { ok: true, rev_atual: 0, mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo, automatico: false });
+  const id = await s.enviarArquivo({ blob: new Blob(['x']), nome: 'x.pdf', mime: 'application/pdf' });
+  await s.sincronizar();
+  assert.equal((await db.arquivosPendentesTodos()).length, 0);
+  assert.equal(await db.pegar('bau_itens', id), null);
+  assert.equal(evento.entidade, 'bau_itens');
+});
+
+test('arquivo do Baú: apagar pendente remove só do aparelho, sem pedir exclusão ao servidor', async () => {
+  const db = dbFalso();
+  const s = criarSync({ chamar: async () => ({ ok: true }), db, alvo: new EventTarget(), automatico: false });
+  const id = await s.enviarArquivo({ blob: new Blob(['x']), nome: 'a.jpg', mime: 'image/jpeg' });
+  await s.salvar('bau_itens', { id, nota: 'x' });
+  await s.apagarArquivo(await db.pegar('bau_itens', id));
+  assert.equal(await db.pegar('bau_itens', id), null);
+  assert.equal((await db.arquivosPendentesTodos()).length, 0);
+  assert.equal((await db.filaTodos()).length, 0);
 });
