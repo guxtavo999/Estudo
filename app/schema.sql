@@ -69,7 +69,23 @@ CREATE TABLE bau_itens (
     estado VARCHAR(12) NULL,
     pagina INT NULL,
     materia_id VARCHAR(36) NULL,
-    nota TEXT
+    nota TEXT,
+    categoria_id VARCHAR(36) NULL,
+    arquivo VARCHAR(255) NULL,
+    arquivo_nome VARCHAR(255) NULL,
+    arquivo_mime VARCHAR(100) NULL,
+    arquivo_bytes INT NULL
+);
+
+-- Categorias próprias do Baú (pastas do usuário). Apagar uma categoria não apaga itens.
+CREATE TABLE bau_categorias (
+    id VARCHAR(36) PRIMARY KEY,
+    rev BIGINT NOT NULL,
+    criado_em BIGINT,
+    atualizado_em BIGINT,
+    apagado_em BIGINT NULL,
+    nome VARCHAR(60) NOT NULL,
+    ordem INT NOT NULL DEFAULT 0
 );
 
 CREATE TABLE cards (

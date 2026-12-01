@@ -6,6 +6,7 @@ export const FILTROS = [
   { chave: 'video', rotulo: 'Vídeos' },
   { chave: 'livro', rotulo: 'Livros' },
   { chave: 'dica', rotulo: 'Dicas' },
+  { chave: 'arquivo', rotulo: 'Arquivos' },
 ];
 
 export const ESTADOS_VIDEO = ['para ver', 'visto'];
@@ -16,23 +17,68 @@ const ROTULOS_TIPO = {
   video: 'Vídeo para depois',
   livro: 'Livro para ler',
   dica: 'Dica',
+  arquivo: 'Arquivo',
 };
 
 export const rotuloTipo = (tipo) => ROTULOS_TIPO[tipo] ?? 'Item';
 
 // Contagem por filtro sobre os itens vivos.
 export function contarPorTipo(itens) {
-  const contagem = { tudo: itens.length, link: 0, video: 0, livro: 0, dica: 0 };
+  const contagem = { tudo: itens.length, link: 0, video: 0, livro: 0, dica: 0, arquivo: 0 };
   for (const item of itens) {
     if (item.tipo in contagem) contagem[item.tipo] += 1;
   }
   return contagem;
 }
 
-// Mais recentes primeiro. Filtro 'tudo' devolve todos.
-export function filtrarItens(itens, chave) {
-  const escolhidos = chave === 'tudo' ? itens : itens.filter((i) => i.tipo === chave);
-  return [...escolhidos].sort((a, b) => (b.criado_em ?? 0) - (a.criado_em ?? 0));
+// Categoria do item se ela existe entre as vivas; categoria apagada ou desconhecida vale como nenhuma.
+export function categoriaValida(item, categorias) {
+  const id = item.categoria_id;
+  return id && categorias.some((c) => c.id === id) ? id : null;
+}
+
+// Item está na categoria escolhida: 'todas', 'sem' (sem categoria válida) ou um id.
+export function naCategoria(item, categoria, categorias = []) {
+  if (categoria === 'todas') return true;
+  const atual = categoriaValida(item, categorias);
+  return categoria === 'sem' ? atual === null : atual === categoria;
+}
+
+// Mais recentes primeiro. Filtro 'tudo' devolve todos os tipos; categoria 'todas' não filtra.
+export function filtrarItens(itens, chave, categoria = 'todas', categorias = []) {
+  const escolhidos = itens.filter((i) => (chave === 'tudo' || i.tipo === chave) && naCategoria(i, categoria, categorias));
+  return escolhidos.sort((a, b) => (b.criado_em ?? 0) - (a.criado_em ?? 0));
+}
+
+// Contagem por categoria: todas, sem categoria e uma chave por id.
+export function contarPorCategoria(itens, categorias) {
+  const contagem = { todas: itens.length, sem: 0 };
+  for (const c of categorias) contagem[c.id] = 0;
+  for (const item of itens) {
+    const id = categoriaValida(item, categorias);
+    if (id === null) contagem.sem += 1;
+    else contagem[id] += 1;
+  }
+  return contagem;
+}
+
+export function ordenarCategorias(categorias) {
+  return [...categorias].sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+}
+
+const normalizarNome = (nome) => String(nome ?? '').trim().toLocaleLowerCase('pt-BR');
+
+// Já existe outra categoria com esse nome (sem diferenciar maiúsculas nem espaços nas pontas)?
+export function nomeCategoriaRepetido(nome, categorias, ignorarId = null) {
+  const alvo = normalizarNome(nome);
+  return categorias.some((c) => c.id !== ignorarId && normalizarNome(c.nome) === alvo);
+}
+
+// 348160 -> "340 KB"; 1258291 -> "1,2 MB". Arredonda KB para cima (mínimo 1 KB).
+export function formatarBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return null;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
 }
 
 // Estados válidos para o tipo; outros tipos não têm estado.

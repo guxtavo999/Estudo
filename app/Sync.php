@@ -18,7 +18,7 @@ final class SyncErro extends RuntimeException
 // Campos aceitos por entidade e seus tipos são listas brancas; id, rev e datas são do servidor.
 final class Sync
 {
-    public const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade'];
+    public const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
 
     // Tipo de cada campo: str, int, ou com sufixo "null" quando a coluna aceita NULL.
     private const TIPOS = [
@@ -29,7 +29,9 @@ final class Sync
         'bau_itens' => [
             'tipo' => 'str', 'url' => 'strnull', 'titulo' => 'strnull', 'autor' => 'strnull', 'imagem' => 'strnull',
             'duracao_s' => 'intnull', 'estado' => 'strnull', 'pagina' => 'intnull', 'materia_id' => 'strnull', 'nota' => 'strnull',
+            'categoria_id' => 'strnull',
         ],
+        'bau_categorias' => ['nome' => 'str', 'ordem' => 'int'],
         'cards' => [
             'assunto_id' => 'strnull', 'materia_id' => 'strnull', 'tipo' => 'str', 'conteudo' => 'str', 'origem' => 'strnull',
             'proxima_em' => 'intnull', 'intervalo_dias' => 'int', 'repeticoes' => 'int',
@@ -45,7 +47,8 @@ final class Sync
         'assuntos' => ['materia_id' => 36, 'titulo' => 200, 'etiquetas' => 16383],
         'notas' => ['assunto_id' => 36, 'texto' => 16383],
         'prints' => ['assunto_id' => 36],
-        'bau_itens' => ['tipo' => 8, 'url' => 16383, 'titulo' => 300, 'autor' => 200, 'imagem' => 16383, 'estado' => 12, 'materia_id' => 36, 'nota' => 16383],
+        'bau_itens' => ['tipo' => 8, 'url' => 16383, 'titulo' => 300, 'autor' => 200, 'imagem' => 16383, 'estado' => 12, 'materia_id' => 36, 'nota' => 16383, 'categoria_id' => 36],
+        'bau_categorias' => ['nome' => 60],
         'cards' => ['assunto_id' => 36, 'materia_id' => 36, 'tipo' => 10, 'conteudo' => 16383, 'origem' => 16383],
         'atividade' => [],
     ];
@@ -56,6 +59,7 @@ final class Sync
         'assuntos' => ['materia_id', 'titulo'],
         'notas' => ['assunto_id', 'texto'],
         'bau_itens' => ['tipo'],
+        'bau_categorias' => ['nome'],
         'cards' => ['tipo', 'conteudo'],
         'atividade' => [],
     ];
@@ -224,6 +228,10 @@ final class Sync
             }
         }
 
+        if ($entidade === 'bau_itens') {
+            $this->conferirTipoBau($linha, $campos);
+        }
+
         if ($linha === null) {
             if ($entidade === 'prints') {
                 throw new SyncErro('Imagens são enviadas pelo upload, não pela sincronização.', 'criacao_nao_permitida');
@@ -234,6 +242,20 @@ final class Sync
             return [null, $conflito];
         }
         return [$this->atualizar($entidade, $m['id'], $campos, $ressuscitar), $conflito];
+    }
+
+    // Item do tipo 'arquivo' só nasce pelo upload (precisa do arquivo no disco) e não troca de tipo.
+    private function conferirTipoBau(?array $linha, array $campos): void
+    {
+        if (!array_key_exists('tipo', $campos)) {
+            return;
+        }
+        if ($linha !== null && $linha['tipo'] === 'arquivo' && $campos['tipo'] !== 'arquivo') {
+            throw new SyncErro('O tipo de um arquivo não pode mudar.', 'campo_invalido');
+        }
+        if ($campos['tipo'] === 'arquivo' && ($linha === null || $linha['tipo'] !== 'arquivo')) {
+            throw new SyncErro('Arquivos são enviados pelo upload, não pela sincronização.', 'criacao_nao_permitida');
+        }
     }
 
     private function inserir(string $entidade, string $id, array $campos): int

@@ -247,3 +247,20 @@ teste('semearContador nunca diminui um contador existente', function () {
     igual(101, (new Db($pdo))->proximoRev());
     apagarPastaInstalador($pasta);
 });
+
+teste('banco de antes das categorias do Bau migra: tabela bau_categorias e colunas novas em bau_itens', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    Db::aplicarSchema($pdo, file_get_contents(__DIR__ . '/fixtures/schema-antes-categorias.sql'));
+    $pdo->exec("INSERT INTO bau_itens (id, rev, tipo, url) VALUES ('item-antigo', 4, 'link', 'https://a.dev')");
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual([], Instalador::faltantes($pdo));
+    igual([], Instalador::migracoesPendentes($pdo));
+    $colunas = Instalador::colunas($pdo, 'bau_itens');
+    foreach (['categoria_id', 'arquivo', 'arquivo_nome', 'arquivo_mime', 'arquivo_bytes'] as $c) {
+        verdadeiro(in_array($c, $colunas, true), "bau_itens sem $c");
+    }
+    igual('https://a.dev', $pdo->query("SELECT url FROM bau_itens WHERE id = 'item-antigo'")->fetchColumn(), 'item preservado');
+    apagarPastaInstalador($pasta);
+});

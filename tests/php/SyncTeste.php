@@ -286,3 +286,51 @@ teste('edicao de item apagado (nao nota) vai para rejeitados com codigo apagado 
     igual('X', $linha['nome']);
     verdadeiro($linha['apagado_em'] !== null, 'continua apagada');
 });
+
+const SYNC_CATEGORIA = '66666666-6666-4666-8666-666666666666';
+const SYNC_ITEM_BAU = '77777777-7777-4777-8777-777777777777';
+
+teste('bau_categorias: criada via enviar aparece em puxar; sem nome vai para rejeitados', function () {
+    $sync = new Sync(testDb());
+    $r = $sync->enviar([
+        sincMudanca('bau_categorias', SYNC_CATEGORIA, ['nome' => 'Ferramentas', 'ordem' => 1]),
+        sincMudanca('bau_categorias', SYNC_NOTA, ['ordem' => 2]),
+    ]);
+    igual(1, count($r['rejeitados']));
+    igual('campo_obrigatorio', $r['rejeitados'][0]['codigo']);
+    $linhas = $sync->puxar(0)['mudancas']['bau_categorias'];
+    igual(1, count($linhas));
+    igual('Ferramentas', $linhas[0]['nome']);
+});
+
+teste('bau_itens aceita categoria_id e nome de categoria acima de 60 e recusado', function () {
+    $sync = new Sync(testDb());
+    $r = $sync->enviar([
+        sincMudanca('bau_itens', SYNC_ITEM_BAU, ['tipo' => 'link', 'url' => 'https://a.dev', 'categoria_id' => SYNC_CATEGORIA]),
+        sincMudanca('bau_categorias', SYNC_CATEGORIA, ['nome' => str_repeat('a', 61)]),
+    ]);
+    igual(1, count($r['rejeitados']));
+    igual(SYNC_CATEGORIA, $sync->puxar(0)['mudancas']['bau_itens'][0]['categoria_id']);
+});
+
+teste('bau_itens: sync nao cria tipo arquivo nem transforma item em arquivo', function () {
+    $sync = new Sync(testDb());
+    $r = $sync->enviar([sincMudanca('bau_itens', SYNC_ITEM_BAU, ['tipo' => 'arquivo'])]);
+    igual('criacao_nao_permitida', $r['rejeitados'][0]['codigo']);
+    $sync->enviar([sincMudanca('bau_itens', SYNC_ITEM_BAU, ['tipo' => 'link', 'url' => 'https://a.dev'])]);
+    $r = $sync->enviar([sincMudanca('bau_itens', SYNC_ITEM_BAU, ['tipo' => 'arquivo'])]);
+    igual('criacao_nao_permitida', $r['rejeitados'][0]['codigo']);
+});
+
+teste('bau_itens: item arquivo nao muda de tipo, mas aceita nota, titulo e categoria', function () {
+    $db = testDb();
+    $db->pdo()->exec("INSERT INTO bau_itens (id, rev, tipo, arquivo) VALUES ('" . SYNC_ITEM_BAU . "', 1, 'arquivo', 'x.pdf')");
+    $sync = new Sync($db);
+    $r = $sync->enviar([sincMudanca('bau_itens', SYNC_ITEM_BAU, ['tipo' => 'link'])]);
+    igual('campo_invalido', $r['rejeitados'][0]['codigo']);
+    $r = $sync->enviar([sincMudanca('bau_itens', SYNC_ITEM_BAU, ['nota' => 'meu cv', 'titulo' => 'CV', 'categoria_id' => SYNC_CATEGORIA, 'arquivo' => 'outro.php'])]);
+    igual([], $r['rejeitados']);
+    $linha = $db->pdo()->query("SELECT * FROM bau_itens WHERE id = '" . SYNC_ITEM_BAU . "'")->fetch();
+    igual('meu cv', $linha['nota']);
+    igual('x.pdf', $linha['arquivo'], 'campo arquivo fora da lista branca');
+});

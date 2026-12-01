@@ -13,7 +13,7 @@ const itens = [
 ];
 
 test('contarPorTipo soma tudo e cada tipo', () => {
-  assert.deepEqual(contarPorTipo(itens), { tudo: 5, link: 2, video: 1, livro: 1, dica: 1 });
+  assert.deepEqual(contarPorTipo(itens), { tudo: 5, link: 2, video: 1, livro: 1, dica: 1, arquivo: 0 });
 });
 
 test('filtrarItens devolve os mais recentes primeiro e filtra por tipo', () => {
@@ -43,4 +43,54 @@ test('tituloExibido usa título, depois domínio, depois reserva', () => {
 test('dominioDo tira www e devolve null sem URL', () => {
   assert.equal(dominioDo({ url: 'https://www.mdn.dev/x' }), 'mdn.dev');
   assert.equal(dominioDo({}), null);
+});
+
+import {
+  categoriaValida, contarPorCategoria, ordenarCategorias, nomeCategoriaRepetido, formatarBytes, rotuloTipo, FILTROS,
+} from '../../public/js/logica/bau-logica.js';
+
+const cats = [{ id: 'c1', nome: 'Leitura', ordem: 1 }, { id: 'c2', nome: 'Ferramentas', ordem: 0 }];
+const comCat = [
+  { id: 'a', tipo: 'link', criado_em: 1, categoria_id: 'c1' },
+  { id: 'b', tipo: 'video', criado_em: 2, categoria_id: 'c1' },
+  { id: 'c', tipo: 'link', criado_em: 3, categoria_id: 'sumiu' },
+  { id: 'd', tipo: 'arquivo', criado_em: 4 },
+];
+
+test('categoriaValida: id de categoria viva, ou null para ausente/desconhecida', () => {
+  assert.equal(categoriaValida(comCat[0], cats), 'c1');
+  assert.equal(categoriaValida(comCat[2], cats), null);
+  assert.equal(categoriaValida(comCat[3], cats), null);
+});
+
+test('contarPorCategoria: categoria apagada conta como sem categoria', () => {
+  assert.deepEqual(contarPorCategoria(comCat, cats), { todas: 4, sem: 2, c1: 2, c2: 0 });
+});
+
+test('filtrarItens combina tipo e categoria', () => {
+  assert.deepEqual(filtrarItens(comCat, 'link', 'c1', cats).map((i) => i.id), ['a']);
+  assert.deepEqual(filtrarItens(comCat, 'tudo', 'sem', cats).map((i) => i.id), ['d', 'c']);
+  assert.deepEqual(filtrarItens(comCat, 'arquivo', 'todas', cats).map((i) => i.id), ['d']);
+});
+
+test('ordenarCategorias por ordem e depois nome', () => {
+  assert.deepEqual(ordenarCategorias(cats).map((c) => c.id), ['c2', 'c1']);
+});
+
+test('nomeCategoriaRepetido ignora espaços e maiúsculas, e a própria categoria', () => {
+  assert.equal(nomeCategoriaRepetido(' leitura ', cats), true);
+  assert.equal(nomeCategoriaRepetido('Leitura', cats, 'c1'), false);
+  assert.equal(nomeCategoriaRepetido('Cursos', cats), false);
+});
+
+test('formatarBytes em KB e MB com vírgula', () => {
+  assert.equal(formatarBytes(1258291), '1,2 MB');
+  assert.equal(formatarBytes(348160), '340 KB');
+  assert.equal(formatarBytes(500), '1 KB');
+  assert.equal(formatarBytes(null), null);
+});
+
+test('tipo arquivo tem rótulo e filtro', () => {
+  assert.equal(rotuloTipo('arquivo'), 'Arquivo');
+  assert.ok(FILTROS.some((f) => f.chave === 'arquivo' && f.rotulo === 'Arquivos'));
 });

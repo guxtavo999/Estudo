@@ -9,12 +9,12 @@ final class Instalador
 
     // Todas as tabelas do schema.sql. Instalação só está completa com todas elas.
     public const TABELAS = [
-        'materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade',
+        'materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade',
         'contador', 'usuario', 'sessoes', 'tentativas_login', 'uso_ia', 'uso_ia_minuto',
     ];
 
     // Tabelas sincronizadas (com coluna rev). O contador semeado começa no maior rev delas.
-    public const TABELAS_CONTEUDO = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade'];
+    public const TABELAS_CONTEUDO = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
 
     // Resultado de instalar(): o que foi feito nesta rodada.
     public const CRIADO = 'criado';
@@ -68,8 +68,26 @@ final class Instalador
         if (self::tabelaExiste($pdo, 'tentativas_login') && !in_array('id', self::colunas($pdo, 'tentativas_login'), true)) {
             $pendentes[] = ['tentativas_login.id', 'DROP TABLE tentativas_login; CREATE TABLE tentativas_login (id VARCHAR(36) PRIMARY KEY, ip VARCHAR(45) NOT NULL, em BIGINT NOT NULL)'];
         }
+        // Baú: categoria do item e dados do arquivo enviado (tipo 'arquivo'). A tabela bau_categorias
+        // é criada por criarTabelasFaltantes (está em TABELAS).
+        if (self::tabelaExiste($pdo, 'bau_itens')) {
+            $existentes = self::colunas($pdo, 'bau_itens');
+            foreach (self::COLUNAS_BAU as $coluna => $tipo) {
+                if (!in_array($coluna, $existentes, true)) {
+                    $pendentes[] = ["bau_itens.$coluna", "ALTER TABLE bau_itens ADD COLUMN $coluna $tipo"];
+                }
+            }
+        }
         return $pendentes;
     }
+
+    private const COLUNAS_BAU = [
+        'categoria_id' => 'VARCHAR(36) NULL',
+        'arquivo' => 'VARCHAR(255) NULL',
+        'arquivo_nome' => 'VARCHAR(255) NULL',
+        'arquivo_mime' => 'VARCHAR(100) NULL',
+        'arquivo_bytes' => 'INT NULL',
+    ];
 
     // Converte para utf8mb4 as tabelas do banco que ainda não estão assim (bancos criados antes do ajuste).
     // Só MySQL. Cada tabela é independente: falha de uma não impede as outras. Devolve quantas converteu.
