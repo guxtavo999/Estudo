@@ -10,7 +10,7 @@ Matérias e assuntos, notas com formatação simples, prints que viram texto pes
 ![JavaScript](https://img.shields.io/badge/JavaScript-puro%2C%20sem%20framework-f7df1e)
 ![PHP](https://img.shields.io/badge/PHP-8.3-777bb4)
 ![MySQL](https://img.shields.io/badge/MySQL%20%2F%20SQLite-banco-4479a1)
-![Testes](https://img.shields.io/badge/testes-319%20passando-2ea44f)
+![Testes](https://img.shields.io/badge/testes-322%20passando-2ea44f)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 
 ![Tela inicial do app no computador](docs/prints/02-inicio-pc.png)
@@ -237,9 +237,9 @@ Conta como **dia estudado** o dia em que você cria um assunto, escreve uma nota
 
 ### 11. No celular
 
-| Início | Assunto | Baú | Revisão |
-|---|---|---|---|
-| ![Início no celular](docs/prints/14-inicio-celular.png) | ![Assunto no celular](docs/prints/15b-assunto-celular.png) | ![Baú no celular](docs/prints/16-bau-celular.png) | ![Revisão no celular](docs/prints/17-revisao-celular.png) |
+| Início | Matéria | Assunto | Baú | Revisão |
+|---|---|---|---|---|
+| ![Início no celular](docs/prints/14-inicio-celular.png) | ![Matéria no celular](docs/prints/15-materia-celular.png) | ![Assunto no celular](docs/prints/15b-assunto-celular.png) | ![Baú no celular](docs/prints/16-bau-celular.png) | ![Revisão no celular](docs/prints/17-revisao-celular.png) |
 
 - No celular, a lateral vira uma **barra inferior**: Início, Matérias, **Busca** (botão central em destaque), Baú e Revisar.
 - Foi feito pensando no **iPhone**: instalado pela "Tela de Início", abre em tela cheia, sem a barra do Safari.
@@ -414,7 +414,7 @@ Assim que terminar, abra `https://SEU-ENDERECO` e **crie a senha do app imediata
 
 Quando você mudar o código e quiser publicar:
 
-1. Abra `public/sw.js` e **aumente `CACHE_VERSION`** (ex.: de `'v15'` para `'v16'`). É isso que faz os aparelhos baixarem a versão nova. Sem isso, eles continuam com a versão antiga.
+1. Abra `public/sw.js` e **aumente `CACHE_VERSION`** (ex.: de `'v16'` para `'v17'`). É isso que faz os aparelhos baixarem a versão nova. Sem isso, eles continuam com a versão antiga.
 2. Rode `node tools/empacotar.mjs` de novo.
 3. Envie `public.zip` pelo Gerenciador de Arquivos, na pasta do site, e **extraia por cima** (substitui os arquivos).
 4. Envie `app.zip` pela pasta `app-estudos/app` e **extraia por cima**. O `config.php` e a pasta `dados/` não estão no pacote, então não são substituídos.
@@ -504,7 +504,7 @@ O projeto passou por uma revisão de segurança antes de ser publicado ([relató
 
 ### Testes
 
-- **141 testes de JavaScript** (`node --test`): agendamento da revisão, busca, sincronização e fila offline, formatação das notas, detecção de tipo no Baú, sequência de dias, lista de arquivos guardados para uso offline e cabeçalhos de segurança.
+- **144 testes de JavaScript** (`node --test`): agendamento da revisão, busca, sincronização e fila offline, formatação das notas, detecção de tipo no Baú, sequência de dias, lista de arquivos guardados para uso offline, cabeçalhos de segurança e regras de layout do celular.
 - **178 testes de PHP** (executor próprio, sem dependências): autenticação e limite de tentativas, sincronização e conflitos, uploads, proteção contra SSRF, instalador e migrações, roteador de IA, orçamento e transcrição.
 - Os testes de PHP usam SQLite em memória e clientes de IA falsos, então rodam em segundos e sem internet.
 

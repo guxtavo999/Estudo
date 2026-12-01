@@ -42,6 +42,10 @@
   border: 0;
   border-bottom: 2px solid transparent;
   color: var(--papel);
+  /* Ocupa o espaço que sobra ao lado da cor, em vez da largura fixa do size=20 do input,
+     que com fonte grande passava da largura do celular. */
+  flex: 1 1 0;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
   padding: 0 2px;
@@ -544,5 +548,11 @@
   .assunto-bloco {
     grid-template-columns: 1fr;
     padding: 20px;
+  }
+
+  /* O título é um campo de uma linha: no celular ganha a linha inteira, abaixo de "← Matéria". */
+  .assunto-titulo {
+    flex-basis: 100%;
+    font-size: 26px;
   }
 }
