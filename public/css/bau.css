@@ -380,3 +380,13 @@
   margin: -16px -16px 12px;
   border-radius: 14px 14px 0 0;
 }
+
+/* Nota do item: descrição sempre visível abaixo do domínio/autor. */
+.item-nota {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--suave);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

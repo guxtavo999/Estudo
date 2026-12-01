@@ -100,6 +100,12 @@ function corpoDica(item) {
   ];
 }
 
+// Nota como descrição sempre visível. Dica já mostra o próprio texto (que é a nota): não repete.
+function notaEl(item) {
+  if (item.tipo === 'dica' || !item.nota?.trim()) return null;
+  return el('p', { classe: 'item-nota', texto: item.nota });
+}
+
 function dominioEl(item) {
   const dominio = dominioDo(item);
   return dominio ? el('div', { classe: 'dom', texto: dominio }) : null;
@@ -162,6 +168,7 @@ export function cartaoDoItem(item, { materias = [], aoMudar, aoApagar }) {
   const classes = ['item', item.tipo === 'dica' ? 'dica-item' : item.tipo];
   return el('article', { classe: classes.join(' ') }, [
     ...corpo(item),
+    notaEl(item),
     materiaTag(materia),
     edicao(item, materias, aoMudar, aoApagar),
   ]);
