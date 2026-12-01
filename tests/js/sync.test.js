@@ -441,3 +441,37 @@ test('sincronizar pedido durante uma execução roda de novo logo depois (uma ro
   await s.aguardar();
   assert.equal(puxadas, 2);
 });
+
+test('arquivo do Baú: erro 500 no upload não trava a fila; a edição do arquivo espera o upload', async () => {
+  const db = dbFalso();
+  const enviados = [];
+  const chamar = async (caminho, opcoes) => {
+    if (caminho === './api/bau/arquivos') throw new ErroApi('Erro interno. Tente de novo.', 'erro_interno', 500);
+    if (caminho === './api/sync' && opcoes?.metodo === 'POST') {
+      enviados.push(...opcoes.corpo.mudancas.map((m) => `${m.entidade}:${m.id}`));
+      return { ok: true, rev_atual: 1, conflitos: [], rejeitados: [] };
+    }
+    return { ok: true, rev_atual: 0, mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  const id = await s.enviarArquivo({ blob: new Blob(['x']), nome: 'cv.pdf', mime: 'application/pdf' });
+  await s.salvar('bau_itens', { id, nota: 'meu cv' });
+  await s.salvar('notas', { id: 'n1', assunto_id: 'a1', texto: 'oi' });
+  await s.sincronizar();
+  assert.deepEqual(enviados, ['notas:n1']);
+  assert.equal((await db.arquivosPendentesTodos()).length, 1);
+  assert.deepEqual((await db.filaTodos()).map((f) => `${f.entidade}:${f.id}`), [`bau_itens:${id}`]);
+});
+
+test('arquivo do Baú: recusado de vez leva junto as edições dele da fila', async () => {
+  const db = dbFalso();
+  const chamar = async (caminho) => {
+    if (caminho === './api/bau/arquivos') throw new ErroApi('O arquivo passou de 10 MB.', 'arquivo_grande', 413);
+    return { ok: true, rev_atual: 0, conflitos: [], rejeitados: [], mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  const id = await s.enviarArquivo({ blob: new Blob(['x']), nome: 'cv.pdf', mime: 'application/pdf' });
+  await s.salvar('bau_itens', { id, nota: 'meu cv' });
+  await s.sincronizar();
+  assert.equal((await db.filaTodos()).length, 0);
+});

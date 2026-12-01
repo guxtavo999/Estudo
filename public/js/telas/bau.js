@@ -155,20 +155,24 @@ export async function montar(alvo, params = {}) {
     }
   }
 
+  // Mesmo padrão das prints (label com input de arquivo invisível): abre o seletor também no iPhone.
   const escolherArquivo = el('input', {
-    type: 'file', multiple: true, accept: 'image/*,application/pdf', hidden: true, 'aria-hidden': 'true', tabindex: '-1',
+    type: 'file', multiple: true, accept: 'image/*,application/pdf', classe: 'sr-only',
+    onchange: (e) => {
+      const arquivos = [...e.target.files];
+      e.target.value = '';
+      anexar(arquivos);
+    },
   });
-  escolherArquivo.addEventListener('change', () => {
-    anexar(escolherArquivo.files).finally(() => { escolherArquivo.value = ''; });
-  });
-  const botaoAnexar = el('button', {
-    type: 'button', classe: 'anexar', onclick: () => escolherArquivo.click(),
-  }, [el('span', { 'aria-hidden': 'true', texto: '📎 ' }), 'Anexar foto ou PDF']);
+  const botaoAnexar = el('label', { classe: 'anexar' }, [
+    el('span', { 'aria-hidden': 'true', texto: '📎 ' }), 'Anexar foto ou PDF', escolherArquivo,
+  ]);
 
-  // Colar uma imagem (ex.: print copiado) no campo também anexa.
+  // Colar uma imagem (ex.: print copiado) no campo também anexa. Texto copiado do Excel/Word traz imagem
+  // junto: com texto na área de transferência, a colagem continua sendo texto.
   campo.addEventListener('paste', (e) => {
     const arquivos = [...(e.clipboardData?.files ?? [])];
-    if (!arquivos.length) return;
+    if (!arquivos.length || e.clipboardData.getData('text/plain')) return;
     e.preventDefault();
     anexar(arquivos);
   });
@@ -180,7 +184,7 @@ export async function montar(alvo, params = {}) {
   const barra = el('div', {}, [
     campoGuardar,
     el('div', { classe: 'guardar-tipo', role: 'group', 'aria-label': 'Tipo do item' }, [
-      el('span', { texto: 'Tipo:' }), ...botoesTipo, botaoAnexar, escolherArquivo,
+      el('span', { texto: 'Tipo:' }), ...botoesTipo, botaoAnexar,
     ]),
     el('div', { classe: 'guardar-livro' }, [campoAutor]),
   ]);

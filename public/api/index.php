@@ -54,8 +54,13 @@ function arquivoEnviado(array $arquivos, string $oQue = 'a imagem', string $limi
         throw new HttpErro('Envie ' . ($oQue === 'a imagem' ? 'uma imagem' : 'um arquivo') . '.', 'arquivo_ausente', 400);
     }
     $codigo = (int) ($envio['error'] ?? UPLOAD_ERR_NO_FILE);
-    if ($codigo === UPLOAD_ERR_INI_SIZE || $codigo === UPLOAD_ERR_FORM_SIZE) {
+    if ($codigo === UPLOAD_ERR_FORM_SIZE) {
         throw new HttpErro(ucfirst($oQue) . " passou de $limite.", $codigoGrande, 413);
+    }
+    // Limite do PHP (upload_max_filesize) pode ser menor que o do app: a mensagem mostra o do servidor.
+    if ($codigo === UPLOAD_ERR_INI_SIZE) {
+        $doServidor = (string) ini_get('upload_max_filesize');
+        throw new HttpErro(ucfirst($oQue) . ' passou do limite de envio do servidor' . ($doServidor !== '' ? " ($doServidor)" : '') . '.', $codigoGrande, 413);
     }
     if ($codigo !== UPLOAD_ERR_OK) {
         throw new HttpErro("Não foi possível receber $oQue. Tente de novo.", 'upload_invalido', 400);

@@ -394,12 +394,19 @@
 /* Anexar foto ou PDF: fica na linha de tipos, separado à direita. */
 .guardar-tipo .anexar {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 20px;
+  min-height: var(--toque);
   background: none;
   color: var(--papel);
   border: 1px dashed #ffffff40;
 }
 
-.guardar-tipo .anexar:hover {
+.guardar-tipo .anexar:hover,
+.guardar-tipo .anexar:focus-within {
   border-color: var(--prog);
 }
 

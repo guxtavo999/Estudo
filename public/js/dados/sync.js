@@ -87,8 +87,12 @@ export function criarSync({
     await db.filaGravar(restantes);
   }
 
+  // Edições de arquivos do Baú ainda não enviados ficam na fila: a linha só existe no servidor depois do upload.
   async function enviarFila() {
-    const fila = await trava(() => db.filaTodos());
+    const fila = await trava(async () => {
+      const pendentes = new Set((await db.arquivosPendentesTodos()).map((a) => a.id));
+      return (await db.filaTodos()).filter((f) => !(f.entidade === 'bau_itens' && pendentes.has(f.id)));
+    });
     let enviadas = 0;
     for (let i = 0; i < fila.length; i += LOTE) {
       const lote = fila.slice(i, i + LOTE).map(({ entidade, id, campos, base_rev, apagar }) => ({
@@ -145,10 +149,16 @@ export function criarSync({
       try {
         await chamar('./api/bau/arquivos', { metodo: 'POST', formulario });
       } catch (e) {
-        if (!(e instanceof ErroApi) || !CODIGOS_PRINT_PERMANENTES.includes(e.status)) throw e;
+        // Sem rede ou sem sessão: para tudo (como antes). Outro erro do servidor (ex.: 500 por disco cheio):
+        // o arquivo fica pendente para a próxima rodada, e o resto da sincronização segue.
+        if (!(e instanceof ErroApi)) throw e;
+        if (!CODIGOS_PRINT_PERMANENTES.includes(e.status)) continue;
+        // Recusado de vez: sai do aparelho, junto com edições dele que ainda estavam na fila.
         await trava(async () => {
           await db.arquivoPendenteApagar(a.id);
           await db.apagarLocal('bau_itens', a.id);
+          const fila = await db.filaTodos();
+          await db.filaGravar(fila.filter((f) => !(f.entidade === 'bau_itens' && f.id === a.id)));
         });
         emitir('estudos:rejeitado', { entidade: 'bau_itens', id: a.id, codigo: e.codigo, erro: e.message });
         avisar();
