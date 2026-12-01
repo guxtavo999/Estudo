@@ -205,3 +205,45 @@ teste('linha id=1 do contador apagada e semeada a partir do maior rev', function
     igual(8, (new Db($pdo))->proximoRev());
     apagarPastaInstalador($pasta);
 });
+
+// Registra os exec() recebidos, para provar que o caminho web nao executa DDL.
+final class PdoEspiao extends PDO
+{
+    public array $execs = [];
+
+    public function exec(string $statement): int|false
+    {
+        $this->execs[] = $statement;
+        return parent::exec($statement);
+    }
+}
+
+teste('web em banco parcial nao executa nenhum exec antes de responder incompleta', function () {
+    $pdo = new PdoEspiao('sqlite::memory:', null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+    $pdo->exec('CREATE TABLE usuario (id INT PRIMARY KEY, senha_hash VARCHAR(255) NOT NULL, criado_em BIGINT)');
+    $pdo->exec('CREATE TABLE uso_ia (dia VARCHAR(10) PRIMARY KEY, pedidos INT NOT NULL DEFAULT 0)');
+    $pdo->exec('CREATE TABLE tentativas_login (ip VARCHAR(45) NOT NULL, em BIGINT NOT NULL)');
+    $pdo->execs = [];
+    $pasta = pastaTemporariaInstalador();
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta, true);
+    igual(Instalador::INCOMPLETA, $r['resultado']);
+    igual([], $pdo->execs, 'DDL executado pela web');
+    apagarPastaInstalador($pasta);
+});
+
+teste('semearContador nunca diminui um contador existente', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    Db::aplicarSchema($pdo, $sql);
+    $pdo->exec("INSERT INTO notas (id, rev, criado_em, atualizado_em, assunto_id, texto, ordem) VALUES ('n40', 40, 0, 0, 'a1', 'x', 0)");
+    $pdo->exec('UPDATE contador SET valor = 100 WHERE id = 1');
+    $pdo->exec('DROP TABLE uso_ia_minuto');
+    $r = Instalador::instalar($pdo, $sql, $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual(101, (new Db($pdo))->proximoRev());
+    apagarPastaInstalador($pasta);
+});

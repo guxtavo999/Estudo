@@ -135,8 +135,8 @@ CREATE TABLE uso_ia_minuto (
     tokens INT NOT NULL DEFAULT 0
 );
 
--- Seed: matérias padrão. Rev 1..3 são consumidas do contador, que começa em 3,
--- então o próximo proximoRev() devolve 4. Mantém rev monotônico desde o início.
+-- Seed: matérias padrão (rev 1..3). Ao semear o contador, o instalador (Instalador::semearContador)
+-- usa o maior rev já gravado, com mínimo 3. O valor 3 abaixo só vale para o SQLite novo (Db::conectar).
 
 INSERT INTO contador (id, valor) VALUES (1, 3);
 
