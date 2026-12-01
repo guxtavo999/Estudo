@@ -18,6 +18,10 @@ final class Auth
 {
     public const SENHA_MINIMA = 8;
     public const MAX_TENTATIVAS = 5;
+    // Teto somado de todos os IPs na janela: quem troca de IP a cada tentativa (muitos IPv6, botnet)
+    // não ganha tentativas ilimitadas. Custo: num ataque assim, logins novos esperam a janela;
+    // aparelhos já logados continuam (sessão de 1 ano).
+    public const MAX_TENTATIVAS_GLOBAL = 30;
     public const JANELA_TENTATIVAS_MS = 15 * 60 * 1000;
     public const VALIDADE_SESSAO_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -66,11 +70,13 @@ final class Auth
         }
 
         $agora = $this->agora();
+        $ip = self::chaveIp($ip);
         $idTentativa = bin2hex(random_bytes(16));
         $ins = $this->pdo->prepare('INSERT INTO tentativas_login (id, ip, em) VALUES (?, ?, ?)');
         $ins->execute([$idTentativa, $ip, $agora]);
         // Conta a própria tentativa: a 6a (com 5 já registradas na janela) é recusada sem verificar a senha.
-        if ($this->tentativasRecentes($ip, $agora) > self::MAX_TENTATIVAS) {
+        if ($this->tentativasRecentes($ip, $agora) > self::MAX_TENTATIVAS
+            || $this->tentativasRecentes(null, $agora) > self::MAX_TENTATIVAS_GLOBAL) {
             throw new AuthErro('Muitas tentativas. Espere 15 minutos.', 'limite_tentativas', 429);
         }
         if (!password_verify($senha, (string) $hash)) {
@@ -119,10 +125,27 @@ final class Auth
         return $token;
     }
 
-    private function tentativasRecentes(string $ip, int $agora): int
+    // Chave do limite por IP: IPv4 como está; IPv6 pelo prefixo /64 (um único cliente costuma ter o /64 inteiro).
+    public static function chaveIp(string $ip): string
     {
-        $st = $this->pdo->prepare('SELECT COUNT(*) FROM tentativas_login WHERE ip = ? AND em > ?');
-        $st->execute([$ip, $agora - self::JANELA_TENTATIVAS_MS]);
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
+            return $ip;
+        }
+        $prefixo = substr((string) inet_pton($ip), 0, 8) . str_repeat("\0", 8);
+        return inet_ntop($prefixo) . '/64';
+    }
+
+    // Tentativas na janela de um IP (chave de chaveIp) ou, com null, de todos os IPs.
+    private function tentativasRecentes(?string $ip, int $agora): int
+    {
+        $desde = $agora - self::JANELA_TENTATIVAS_MS;
+        if ($ip === null) {
+            $st = $this->pdo->prepare('SELECT COUNT(*) FROM tentativas_login WHERE em > ?');
+            $st->execute([$desde]);
+        } else {
+            $st = $this->pdo->prepare('SELECT COUNT(*) FROM tentativas_login WHERE ip = ? AND em > ?');
+            $st->execute([$ip, $desde]);
+        }
         return (int) $st->fetchColumn();
     }
 }

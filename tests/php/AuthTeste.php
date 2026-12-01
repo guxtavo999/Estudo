@@ -203,3 +203,38 @@ teste('sucesso apaga so a propria linha; tentativas concorrentes do mesmo ms fic
     $auth->entrar('senha-boa-1', '10.2.2.2');
     igual(3, contarTentativas($db, '10.2.2.2'), 'as 3 do mesmo ms devem continuar');
 });
+
+teste('IPv6 do mesmo /64 conta como um so IP no limite de tentativas', function () {
+    $auth = new Auth(testDb());
+    $auth->definirSenha('senha-boa-1');
+    for ($i = 1; $i <= 5; $i++) {
+        lanca(AuthErro::class, fn() => $auth->entrar('errada', "2001:db8:1:2::$i"));
+    }
+    try {
+        $auth->entrar('senha-boa-1', '2001:db8:1:2:ffff::99');
+        throw new FalhaDeTeste('outro endereco do mesmo /64 deveria ser bloqueado');
+    } catch (AuthErro $e) {
+        igual('limite_tentativas', $e->codigo);
+    }
+});
+
+teste('chaveIp agrupa IPv6 por /64 e mantem IPv4', function () {
+    igual('10.0.0.1', Auth::chaveIp('10.0.0.1'));
+    igual('2001:db8:1:2::/64', Auth::chaveIp('2001:db8:1:2:abcd::1'));
+    igual('2001:db8:1:2::/64', Auth::chaveIp('2001:0db8:0001:0002:0:0:0:9'));
+    igual('lixo', Auth::chaveIp('lixo'));
+});
+
+teste('limite global: muitas falhas de IPs diferentes bloqueiam novas tentativas', function () {
+    $auth = new Auth(testDb());
+    $auth->definirSenha('senha-boa-1');
+    for ($i = 1; $i <= Auth::MAX_TENTATIVAS_GLOBAL; $i++) {
+        lanca(AuthErro::class, fn() => $auth->entrar('errada', "198.51.100.$i"));
+    }
+    try {
+        $auth->entrar('senha-boa-1', '203.0.113.7');
+        throw new FalhaDeTeste('tentativa de IP novo deveria ser bloqueada pelo limite global');
+    } catch (AuthErro $e) {
+        igual('limite_tentativas', $e->codigo);
+    }
+});

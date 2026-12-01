@@ -21,6 +21,12 @@ RewriteRule ^api/ api/index.php [L,QSA]
 </IfModule>
 
 <IfModule mod_headers.c>
+# Segurança em todas as respostas: o app não abre dentro de iframe de outro site, o navegador não
+# adivinha tipos de arquivo e o endereço do app não vai para sites externos. A CSP completa fica no index.html.
+Header always set X-Frame-Options "DENY"
+Header always set Content-Security-Policy "frame-ancestors 'none'"
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "same-origin"
 # Essas três versões mudam ao publicar: sem cache, o navegador não fica com uma versão antiga.
 <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
 Header set Cache-Control "no-cache"
