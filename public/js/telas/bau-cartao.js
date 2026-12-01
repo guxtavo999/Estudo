@@ -1,8 +1,12 @@
 // Cartão de um item do Baú. Um visual por tipo; todo texto do banco entra por textContent (via el()).
 import { el, corSegura } from '../ui/dom.js';
 import {
-  rotuloTipo, estadosDo, formatarDuracao, tituloExibido, dominioDo,
+  rotuloTipo, estadosDo, formatarDuracao, tituloExibido, dominioDo, formatarBytes, categoriaValida,
 } from '../logica/bau-logica.js';
+
+// Endereço do arquivo enviado (o service worker guarda para abrir offline).
+export const urlDoArquivo = (id) => `./api/bau/arquivos/${encodeURIComponent(id)}`;
+const ehFoto = (item) => String(item.arquivo_mime ?? '').startsWith('image/');
 
 const CORES_FAVICON = ['#1d6fe0', '#111111', '#e34c26', '#2f9e44', '#7048e8', '#c2185b'];
 const CORES_CAPA = ['#d0452f', '#2b6cb0', '#2f855a', '#805ad5', '#b7791f'];
@@ -106,6 +110,25 @@ function notaEl(item) {
   return el('p', { classe: 'item-nota', texto: item.nota });
 }
 
+// Arquivo (foto ou PDF). `src` é o endereço do servidor ou, enquanto pendente, a URL local do blob.
+function corpoArquivo(item, src) {
+  const titulo = tituloExibido(item);
+  const abrir = (filhos, classe) => (src
+    ? el('a', { classe, href: src, target: '_blank', rel: 'noopener', 'aria-label': `Abrir ${titulo}` }, filhos)
+    : el('div', { classe }, filhos));
+  const foto = ehFoto(item);
+  const visual = foto
+    ? (src ? abrir([el('img', { classe: 'capa-arquivo', src, alt: '', loading: 'lazy', onerror: (e) => e.currentTarget.remove() })], 'capa-arquivo-link') : null)
+    : abrir([el('span', { texto: 'PDF' })], 'pdf-bloco');
+  const detalhes = [foto ? 'Foto' : 'PDF', formatarBytes(item.arquivo_bytes), item.pendente ? 'enviando…' : null].filter(Boolean).join(' · ');
+  return [
+    visual,
+    el('div', { classe: 'tipo', texto: rotuloTipo('arquivo') }),
+    el('h4', {}, [src ? el('a', { classe: 'item-link-titulo', href: src, target: '_blank', rel: 'noopener', texto: titulo }) : titulo]),
+    el('div', { classe: 'dom', texto: detalhes }),
+  ];
+}
+
 function dominioEl(item) {
   const dominio = dominioDo(item);
   return dominio ? el('div', { classe: 'dom', texto: dominio }) : null;
@@ -113,8 +136,18 @@ function dominioEl(item) {
 
 // Área de edição recolhida: estado, página (livro lendo), matéria, nota e apagar.
 // aoMudar(campos) grava uma alteração; aoApagar() remove o item.
-function edicao(item, materias, aoMudar, aoApagar) {
+function edicao(item, materias, categorias, aoMudar, aoApagar) {
   const campos = [];
+
+  if (item.tipo === 'arquivo') {
+    const titulo = el('input', { type: 'text', maxlength: '300', value: item.titulo ?? '', 'aria-label': 'Título' });
+    titulo.addEventListener('change', () => {
+      const novo = titulo.value.trim();
+      if (novo) aoMudar({ titulo: novo });
+      else titulo.value = item.titulo ?? '';
+    });
+    campos.push(el('label', {}, ['Título', titulo]));
+  }
 
   const estados = estadosDo(item.tipo);
   if (estados.length) {
@@ -142,6 +175,14 @@ function edicao(item, materias, aoMudar, aoApagar) {
   materia.addEventListener('change', () => aoMudar({ materia_id: materia.value || null }));
   campos.push(el('label', {}, ['Matéria', materia]));
 
+  const atual = categoriaValida(item, categorias);
+  const categoria = el('select', { 'aria-label': 'Categoria' }, [
+    el('option', { value: '', texto: 'Sem categoria' }),
+    ...categorias.map((c) => el('option', { value: c.id, selected: c.id === atual, texto: c.nome })),
+  ]);
+  categoria.addEventListener('change', () => aoMudar({ categoria_id: categoria.value || null }));
+  campos.push(el('label', {}, ['Categoria', categoria]));
+
   const nota = el('textarea', { rows: '2', maxlength: '2000', 'aria-label': item.tipo === 'dica' ? 'Texto da dica' : 'Nota' }, []);
   nota.value = item.nota ?? ''; // dica guarda o próprio texto em nota: editar parte do texto atual
   nota.addEventListener('change', () => aoMudar({ nota: nota.value.trim() || null }));
@@ -149,20 +190,22 @@ function edicao(item, materias, aoMudar, aoApagar) {
 
   campos.push(el('button', { type: 'button', classe: 'apagar', texto: 'Apagar item', onclick: aoApagar }));
 
-  return el('details', { classe: 'item-editar' }, [
+  return el('details', { classe: 'item-editar', 'data-item': item.id }, [
     el('summary', { texto: 'Editar' }),
     el('div', { classe: 'campos' }, campos),
   ]);
 }
 
 // Cartão completo do item. Devolve o nó pronto para a grade.
-export function cartaoDoItem(item, { materias = [], aoMudar, aoApagar }) {
+// srcArquivo(item) devolve o endereço para abrir um arquivo (servidor ou blob local), ou null.
+export function cartaoDoItem(item, { materias = [], categorias = [], aoMudar, aoApagar, srcArquivo = (i) => urlDoArquivo(i.id) }) {
   const materia = materias.find((m) => m.id === item.materia_id) ?? null;
   const corpo = {
     video: corpoVideo,
     link: corpoLink,
     livro: corpoLivro,
     dica: corpoDica,
+    arquivo: (i) => corpoArquivo(i, srcArquivo(i)),
   }[item.tipo] ?? corpoLink;
 
   const classes = ['item', item.tipo === 'dica' ? 'dica-item' : item.tipo];
@@ -170,6 +213,6 @@ export function cartaoDoItem(item, { materias = [], aoMudar, aoApagar }) {
     ...corpo(item),
     notaEl(item),
     materiaTag(materia),
-    edicao(item, materias, aoMudar, aoApagar),
+    edicao(item, materias, categorias, aoMudar, aoApagar),
   ]);
 }

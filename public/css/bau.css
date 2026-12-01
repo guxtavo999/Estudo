@@ -390,3 +390,182 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Anexar foto ou PDF: fica na linha de tipos, separado à direita. */
+.guardar-tipo .anexar {
+  margin-left: auto;
+  background: none;
+  color: var(--papel);
+  border: 1px dashed #ffffff40;
+}
+
+.guardar-tipo .anexar:hover {
+  border-color: var(--prog);
+}
+
+/* Soltar arquivos sobre a tela. */
+.soltando {
+  outline: 2px dashed var(--prog);
+  outline-offset: 8px;
+  border-radius: 16px;
+}
+
+/* Filtros por categoria: linha menor, logo abaixo dos tipos. */
+.filtros-cat {
+  margin-top: -14px;
+}
+
+.filtros-cat button {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+
+.filtros-cat .editar-cat {
+  background: none;
+  color: var(--suave);
+  border: 1px solid #ffffff26;
+}
+
+.filtros-cat .editar-cat[aria-expanded="true"] {
+  color: var(--papel);
+  border-color: var(--prog);
+}
+
+/* Painel de edição das categorias. */
+.painel-categorias {
+  background: var(--mesa);
+  border-radius: 16px;
+  padding: 16px;
+  margin: -8px 0 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.cat-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cat-topo h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.cat-fechar {
+  background: none;
+  color: var(--prog);
+  font-size: 14px;
+  min-height: var(--toque);
+}
+
+.cat-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.cat-lista li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.painel-categorias input {
+  flex: 1;
+  min-width: 0;
+  background: var(--mesa2);
+  color: var(--papel);
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 14px;
+  min-height: var(--toque);
+}
+
+.cat-qtd {
+  font-size: 12px;
+  color: var(--suave);
+  white-space: nowrap;
+}
+
+.cat-mover {
+  background: var(--mesa2);
+  color: var(--papel);
+  width: var(--toque);
+  min-height: var(--toque);
+  border-radius: 10px;
+}
+
+.cat-mover:disabled {
+  opacity: 0.35;
+}
+
+.cat-remover {
+  background: none;
+  color: var(--erro);
+  font-size: 13px;
+  min-height: var(--toque);
+}
+
+.cat-vazio {
+  margin: 0;
+  font-size: 14px;
+  color: var(--suave);
+}
+
+.cat-nova {
+  display: flex;
+  gap: 8px;
+}
+
+/* Arquivo: foto como capa; PDF como bloco com o rótulo. */
+.capa-arquivo-link {
+  display: block;
+  margin: -16px -16px 12px;
+}
+
+.capa-arquivo {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 14px 14px 0 0;
+}
+
+.pdf-bloco {
+  display: grid;
+  place-items: center;
+  height: 84px;
+  margin: -4px -4px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #d0452f, #8f2a1c);
+  color: #fff;
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+
+.pdf-bloco:focus-visible,
+.capa-arquivo-link:focus-visible {
+  outline: 2px solid var(--prog);
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .guardar-tipo .anexar {
+    margin-left: 0;
+  }
+
+  .cat-lista li {
+    flex-wrap: wrap;
+  }
+
+  .cat-lista li input {
+    flex-basis: 100%;
+  }
+}

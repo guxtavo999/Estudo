@@ -1,8 +1,8 @@
 // Service worker do app. Para publicar uma atualização: aumente CACHE_VERSION.
 // Shell do app: cache com a lista ASSETS (tests/js/assets.test.js confere que ela está completa).
 // Navegação (index.html): rede primeiro, com cache de reserva offline. Demais arquivos do shell: cache-first.
-// Prints (api/prints/<id>/arquivo): cache-first, só respostas ok. Demais chamadas à API: sempre rede.
-const CACHE_VERSION = 'v12';
+// Prints (api/prints/<id>/arquivo) e arquivos do Baú (api/bau/arquivos/<id>): cache-first, só respostas ok. Demais chamadas à API: sempre rede.
+const CACHE_VERSION = 'v13';
 const CACHE = `estudo-${CACHE_VERSION}`;
 const CACHE_PRINTS = 'estudo-prints-v1';
 const ASSETS = [
@@ -32,6 +32,7 @@ const ASSETS = [
   './js/logica/uuid.js',
   './js/telas/assunto.js',
   './js/telas/bau-cartao.js',
+  './js/telas/bau-categorias.js',
   './js/telas/bau.js',
   './js/telas/busca.js',
   './js/telas/inicio-dados.js',
@@ -53,7 +54,9 @@ const ASSETS = [
 
 // Caminho termina em /api/prints/<id>/arquivo (funciona em subpasta também).
 const PRINT_ARQUIVO = /\/api\/prints\/[^/]+\/arquivo$/;
-const PRINT_ARQUIVO_OK = (caminho) => PRINT_ARQUIVO.test(caminho);
+// Arquivos do Baú: /api/bau/arquivos/<id>. Abrir um PDF em nova aba é navegação: este teste vem antes dela.
+const BAU_ARQUIVO = /\/api\/bau\/arquivos\/[^/]+$/;
+const PRINT_ARQUIVO_OK = (caminho) => PRINT_ARQUIVO.test(caminho) || BAU_ARQUIVO.test(caminho);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

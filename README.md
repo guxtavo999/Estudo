@@ -146,6 +146,7 @@ Abra o endereço `https://SEU-ENDERECO` e crie a senha do app na primeira tela. 
 ## Uso no dia a dia
 
 - **Notas e prints:** o que você escreve e as prints que envia são guardados no servidor. Uma print colada no computador aparece no iPhone em até 3 minutos, ou quando você reabre o app.
+- **Baú:** guarda links, vídeos, livros, dicas e também **fotos e PDFs** (botão *Anexar foto ou PDF*, arrastar para a tela ou colar uma imagem no campo; até 10 MB cada). A nota de cada item aparece no cartão. Em *✎ Categorias* você cria, renomeia, ordena e remove categorias próprias do Baú; o *Editar* de cada item move o item para uma categoria. Remover uma categoria não apaga os itens: eles ficam sem categoria. Os arquivos ficam em `app/dados/bau` (ou em `PASTA_BAU`, no `config.php`).
 - **Busca:** as prints são lidas pela IA (pelo cron). Depois da transcrição, o texto delas também entra na busca.
 - **Limite diário da IA:** a Groq tem cota gratuita. Ao atingir o limite, a transcrição e a geração de cards param até o dia seguinte. As notas continuam funcionando normalmente.
 
@@ -159,7 +160,7 @@ Quando você mudar o código e quiser publicar:
 2. Rode `node tools/empacotar.mjs` de novo.
 3. Envie `public.zip` pelo Gerenciador de Arquivos, na pasta do site, e **extraia por cima** (substitui os arquivos).
 4. Envie `app.zip` pela pasta `app-estudos/app` e **extraia por cima**. O `config.php` e a pasta `dados/` não estão no pacote, então não são substituídos.
-5. Se a mudança incluir alteração no banco, rode `php /home/u123456789/app-estudos/app/instalar.php` no terminal da Hostinger. Ele aplica só o que falta e não apaga dados. Sem terminal, peça ajuda.
+5. Se a mudança incluir alteração no banco, rode `php /home/u123456789/app-estudos/app/instalar.php` no terminal da Hostinger. Ele aplica só o que falta e não apaga dados. Sem terminal, peça ajuda. **Faça isso logo depois de extrair o `app.zip`, antes de abrir o app:** se o código novo rodar com o banco antigo, a sincronização falha em todos os aparelhos até a migração ser aplicada. (A versão com categorias e arquivos no Baú muda o banco.)
 
 Os `.htaccess` do site e do servidor não precisam mudar.
 

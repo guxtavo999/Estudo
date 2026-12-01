@@ -62,7 +62,7 @@ export function montarDocumentos({ materias = [], assuntos = [], notas = [], pri
       id: item.id,
       tipo: 'bau',
       titulo: tituloExibido(item),
-      texto: [item.nota, item.autor, dominioDo(item)].filter(Boolean).join(' '),
+      texto: [item.nota, item.autor, dominioDo(item), item.arquivo_nome].filter(Boolean).join(' '),
       extra: { alvo: '#bau' },
     });
   }

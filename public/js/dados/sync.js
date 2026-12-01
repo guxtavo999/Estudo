@@ -221,10 +221,19 @@ export function criarSync({
     return (emCurso ?? Promise.resolve()).catch(() => {});
   }
 
+  // Pedido feito durante uma execução (ex.: arquivo anexado enquanto outro subia) ganha uma rodada logo depois,
+  // em vez de esperar o próximo disparo (até 3 min). Vários pedidos nesse meio-tempo viram uma rodada só.
+  let deNovo = false;
   function sincronizar() {
-    if (!emCurso) {
-      emCurso = executar().finally(() => { emCurso = null; });
+    if (emCurso) {
+      deNovo = true;
+      return emCurso;
     }
+    deNovo = false;
+    emCurso = executar().finally(() => {
+      emCurso = null;
+      if (deNovo && !encerrado) sincronizar().catch(() => {});
+    });
     return emCurso;
   }
 

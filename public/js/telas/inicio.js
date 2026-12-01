@@ -7,7 +7,7 @@ import { resumoInicio } from './inicio-dados.js';
 
 export const id = 'inicio';
 
-const ROTULO_BAU = { video: 'Vídeo para depois', livro: 'Livro para ler', link: 'Link', dica: 'Dica' };
+const ROTULO_BAU = { video: 'Vídeo para depois', livro: 'Livro para ler', link: 'Link', dica: 'Dica', arquivo: 'Arquivo' };
 
 const saudacao = (h) => (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite');
 
@@ -88,7 +88,7 @@ function cartaMateria(m) {
 
 function itemBau(b) {
   const titulo = b.titulo || b.url || b.nota || 'Sem título';
-  const dom = b.url ? dominio(b.url) : b.autor || '';
+  const dom = b.url ? dominio(b.url) : b.autor || b.arquivo_nome || '';
   return el('div', { classe: 'item' }, [
     el('div', { classe: 'tipo', texto: ROTULO_BAU[b.tipo] ?? 'Guardado' }),
     el('h4', { texto: titulo }),

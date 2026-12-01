@@ -417,3 +417,27 @@ test('arquivo do Baú: apagar pendente remove só do aparelho, sem pedir exclus�
   assert.equal((await db.arquivosPendentesTodos()).length, 0);
   assert.equal((await db.filaTodos()).length, 0);
 });
+
+test('sincronizar pedido durante uma execução roda de novo logo depois (uma rodada só)', async () => {
+  const db = dbFalso();
+  let puxadas = 0;
+  let liberar;
+  const portao = new Promise((r) => { liberar = r; });
+  const chamar = async (caminho) => {
+    if (caminho.startsWith('./api/sync?')) {
+      puxadas++;
+      if (puxadas === 1) await portao;
+    }
+    return { ok: true, rev_atual: 0, mudancas: {} };
+  };
+  const s = criarSync({ chamar, db, alvo: new EventTarget(), automatico: false });
+  const primeira = s.sincronizar();
+  await tick(); await tick();
+  s.sincronizar();
+  s.sincronizar();
+  liberar();
+  await primeira;
+  for (let i = 0; i < 20; i++) await tick();
+  await s.aguardar();
+  assert.equal(puxadas, 2);
+});
