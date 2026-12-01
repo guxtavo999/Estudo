@@ -29,7 +29,8 @@ test('CSP: libera só o que o app usa (fontes do Google, capas https, blobs)', (
   const p = csp();
   assert.ok(p['style-src'].includes('https://fonts.googleapis.com'));
   assert.deepEqual(p['font-src'], ['https://fonts.gstatic.com']);
-  for (const v of ["'self'", 'https:', 'data:', 'blob:']) assert.ok(p['img-src'].includes(v), `img-src sem ${v}`);
+  // http: também: o servidor aceita capas http (Links::imagemValida) e elas apareciam antes da CSP.
+  for (const v of ["'self'", 'https:', 'http:', 'data:', 'blob:']) assert.ok(p['img-src'].includes(v), `img-src sem ${v}`);
 });
 
 // Antivírus como o Kaspersky acrescentam diretivas ao fim da CSP sem pôr ";" antes.

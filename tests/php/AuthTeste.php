@@ -238,3 +238,37 @@ teste('limite global: muitas falhas de IPs diferentes bloqueiam novas tentativas
         igual('limite_tentativas', $e->codigo);
     }
 });
+
+teste('chaveIp trata IPv4 mapeado em IPv6 como o proprio IPv4', function () {
+    igual('1.2.3.4', Auth::chaveIp('::ffff:1.2.3.4'));
+    igual('5.6.7.8', Auth::chaveIp('::ffff:5.6.7.8'));
+});
+
+teste('tentativa recusada pelo limite nao conta: o bloqueio acaba 15 min apos a ultima falha real', function () {
+    $agora = 1_000_000_000;
+    $db = testDb();
+    $auth = new Auth($db, function () use (&$agora) { return $agora; });
+    $auth->definirSenha('senha-boa-1');
+    for ($i = 0; $i < 5; $i++) {
+        lanca(AuthErro::class, fn() => $auth->entrar('errada', '10.9.9.9'));
+    }
+    // Insistir durante o bloqueio não pode estender o bloqueio.
+    for ($m = 1; $m <= 14; $m++) {
+        $agora += 60 * 1000;
+        lanca(AuthErro::class, fn() => $auth->entrar('errada', '10.9.9.9'));
+    }
+    $agora += 2 * 60 * 1000; // 16 min depois das 5 falhas reais
+    $token = $auth->entrar('senha-boa-1', '10.9.9.9');
+    verdadeiro($auth->validar($token), 'deveria entrar depois da janela');
+});
+
+teste('tentativas fora da janela sao apagadas', function () {
+    $agora = 1_000_000_000;
+    $db = testDb();
+    $auth = new Auth($db, function () use (&$agora) { return $agora; });
+    $auth->definirSenha('senha-boa-1');
+    lanca(AuthErro::class, fn() => $auth->entrar('errada', '10.8.8.8'));
+    $agora += Auth::JANELA_TENTATIVAS_MS + 1;
+    lanca(AuthErro::class, fn() => $auth->entrar('errada', '10.8.8.7'));
+    igual(1, (int) $db->pdo()->query('SELECT COUNT(*) FROM tentativas_login')->fetchColumn());
+});

@@ -74,9 +74,16 @@ final class Auth
         $idTentativa = bin2hex(random_bytes(16));
         $ins = $this->pdo->prepare('INSERT INTO tentativas_login (id, ip, em) VALUES (?, ?, ?)');
         $ins->execute([$idTentativa, $ip, $agora]);
+        // Tentativas fora da janela não servem mais: apagar mantém a tabela pequena.
+        $velhas = $this->pdo->prepare('DELETE FROM tentativas_login WHERE em <= ?');
+        $velhas->execute([$agora - self::JANELA_TENTATIVAS_MS]);
         // Conta a própria tentativa: a 6a (com 5 já registradas na janela) é recusada sem verificar a senha.
         if ($this->tentativasRecentes($ip, $agora) > self::MAX_TENTATIVAS
             || $this->tentativasRecentes(null, $agora) > self::MAX_TENTATIVAS_GLOBAL) {
+            // Recusada sem testar a senha: não conta. Assim insistir não estende o bloqueio,
+            // que termina 15 min depois da última falha real.
+            $del = $this->pdo->prepare('DELETE FROM tentativas_login WHERE id = ?');
+            $del->execute([$idTentativa]);
             throw new AuthErro('Muitas tentativas. Espere 15 minutos.', 'limite_tentativas', 429);
         }
         if (!password_verify($senha, (string) $hash)) {
@@ -131,7 +138,12 @@ final class Auth
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
             return $ip;
         }
-        $prefixo = substr((string) inet_pton($ip), 0, 8) . str_repeat("\0", 8);
+        $bin = (string) inet_pton($ip);
+        // IPv4 mapeado (::ffff:a.b.c.d), comum em servidores dual-stack: é o próprio IPv4.
+        if (substr($bin, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+            return (string) inet_ntop(substr($bin, 12));
+        }
+        $prefixo = substr($bin, 0, 8) . str_repeat("\0", 8);
         return inet_ntop($prefixo) . '/64';
     }
 

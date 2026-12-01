@@ -17,12 +17,15 @@ Escopo: `app/`, `public/` (API, JS, `.htaccess`, `sw.js`, `index.html`), `tools/
 **Correção** (`app/Auth.php`):
 - IPv6 é agrupado pelo prefixo /64 (`Auth::chaveIp`).
 - Teto global de 30 tentativas na janela, somando todos os IPs (`MAX_TENTATIVAS_GLOBAL`). Num ataque distribuído, logins novos esperam 15 minutos; aparelhos já logados continuam funcionando (sessão de 1 ano).
+- IPv4 mapeado em IPv6 (`::ffff:a.b.c.d`, comum em servidores dual-stack) conta como o próprio IPv4.
+- Tentativa recusada pelo limite não é contada: insistir não estende o bloqueio, que termina 15 minutos depois da última senha errada.
+- Tentativas fora da janela são apagadas a cada login, então a tabela não cresce sem limite.
 
-**Testes:** `tests/php/AuthTeste.php`: "IPv6 do mesmo /64 conta como um so IP", "chaveIp agrupa IPv6 por /64", "limite global".
+**Testes:** `tests/php/AuthTeste.php`: "IPv6 do mesmo /64 conta como um so IP", "chaveIp agrupa IPv6 por /64", "limite global", "chaveIp trata IPv4 mapeado", "tentativa recusada pelo limite nao conta", "tentativas fora da janela sao apagadas".
 
 ## 2. Cabeçalhos de segurança (corrigido)
 
-- `public/index.html`: `Content-Security-Policy` em `<meta>`, que permite scripts só do próprio site, sem `eval`, sem plugins e com `base-uri` travado, e `referrer` `same-origin`. A CSP limita o estrago de qualquer XSS futuro.
+- `public/index.html`: `Content-Security-Policy` em `<meta>` (capas de links em `http:` e `https:` continuam aparecendo), que permite scripts só do próprio site, sem `eval`, sem plugins e com `base-uri` travado, e `referrer` `same-origin`. A CSP limita o estrago de qualquer XSS futuro.
 - `public/.htaccess`: `X-Frame-Options: DENY` e `frame-ancestors 'none'` contra clickjacking, `X-Content-Type-Options: nosniff` e `Referrer-Policy: same-origin`, em todas as respostas.
 - `CACHE_VERSION` passou para `v15`.
 

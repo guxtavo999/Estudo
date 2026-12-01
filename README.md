@@ -10,7 +10,7 @@ Matérias e assuntos, notas com formatação simples, prints que viram texto pes
 ![JavaScript](https://img.shields.io/badge/JavaScript-puro%2C%20sem%20framework-f7df1e)
 ![PHP](https://img.shields.io/badge/PHP-8.3-777bb4)
 ![MySQL](https://img.shields.io/badge/MySQL%20%2F%20SQLite-banco-4479a1)
-![Testes](https://img.shields.io/badge/testes-316%20passando-2ea44f)
+![Testes](https://img.shields.io/badge/testes-319%20passando-2ea44f)
 ![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
 
 ![Tela inicial do app no computador](docs/prints/02-inicio-pc.png)
@@ -69,7 +69,7 @@ O **estudo** junta tudo num lugar só e resolve as duas coisas:
 
 - Na **primeira vez** que você abre o app, ele pede para **criar a senha** (mínimo de 8 caracteres, digitada duas vezes).
 - Depois disso, a mesma tela vira **Entrar**. A sessão dura **1 ano** em cada aparelho, então você quase nunca precisa digitar a senha de novo.
-- Errar a senha 5 vezes seguidas bloqueia novas tentativas por **15 minutos**, o que impede alguém de ficar chutando senhas.
+- Depois de 5 senhas erradas, novas tentativas ficam bloqueadas até passarem **15 minutos** da última senha errada, o que impede alguém de ficar chutando senhas.
 
 ### 2. Tela inicial
 
@@ -92,7 +92,7 @@ Cada matéria (por exemplo **Programação**, **Inglês** e **Prospecção**) re
 
 - **Renomear:** toque no nome. A mudança é salva quando você sai do campo.
 - **Cor:** escolha a cor da matéria. Ela aparece na lateral, nos cartões e nas etiquetas.
-- **Novo assunto**, **Gerar revisão** (cria cards com IA a partir de **todos** os assuntos da matéria) e **Apagar matéria** (só quando ela está vazia, para você não perder nada sem querer).
+- **Novo assunto**, **Gerar revisão** (cria cards com IA a partir de **todos** os assuntos da matéria) e **Apagar matéria** (só quando ela não tem assuntos, para você não perder nada sem querer).
 - Cada assunto aparece como um bloco com o título, as **etiquetas** (clique numa para buscar tudo com ela), as **duas primeiras notas** já formatadas, um link "+ N notas" e a **pilha de prints** com o contador.
 - Os assuntos mexidos por último aparecem primeiro.
 
@@ -492,8 +492,8 @@ O projeto passou por uma revisão de segurança antes de ser publicado ([relató
 | Área | Como está protegido |
 |---|---|
 | **Senha** | `password_hash` / `password_verify` (bcrypt), com mínimo de 8 caracteres |
-| **Força bruta** | 5 tentativas por IP (IPv6 agrupado por /64) e teto global de 30 em 15 minutos |
-| **Sessão** | Token aleatório de 32 bytes; no banco fica só o SHA-256 dele. Cookie `HttpOnly`, `Secure` e `SameSite=Strict`. Opção "sair de todos os aparelhos" |
+| **Força bruta** | 5 tentativas por IP (IPv6 agrupado por /64) e teto global de 30 em 15 minutos. Tentativas recusadas pelo limite não contam, então o bloqueio termina 15 minutos depois da última senha errada |
+| **Sessão** | Token aleatório de 32 bytes; no banco fica só o SHA-256 dele. Cookie `HttpOnly`, `SameSite=Strict` e `Secure` em HTTPS. Opção "sair de todos os aparelhos" |
 | **CSRF** | Cookie `SameSite=Strict` e cabeçalho obrigatório `X-Estudos: 1` em todo método que não é GET |
 | **XSS** | Todo texto entra no DOM por `textContent`. A formatação das notas escapa tudo antes de aplicar a marcação. Links só aceitam `http(s)`. **Content-Security-Policy** permite scripts só do próprio site |
 | **SQL injection** | Consultas sempre parametrizadas. Nomes de tabela e campos aceitos vêm de listas fixas |
@@ -505,7 +505,7 @@ O projeto passou por uma revisão de segurança antes de ser publicado ([relató
 ### Testes
 
 - **141 testes de JavaScript** (`node --test`): agendamento da revisão, busca, sincronização e fila offline, formatação das notas, detecção de tipo no Baú, sequência de dias, lista de arquivos guardados para uso offline e cabeçalhos de segurança.
-- **175 testes de PHP** (executor próprio, sem dependências): autenticação e limite de tentativas, sincronização e conflitos, uploads, proteção contra SSRF, instalador e migrações, roteador de IA, orçamento e transcrição.
+- **178 testes de PHP** (executor próprio, sem dependências): autenticação e limite de tentativas, sincronização e conflitos, uploads, proteção contra SSRF, instalador e migrações, roteador de IA, orçamento e transcrição.
 - Os testes de PHP usam SQLite em memória e clientes de IA falsos, então rodam em segundos e sem internet.
 
 ```bash
