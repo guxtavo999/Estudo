@@ -13,6 +13,7 @@ require_once $pastaApp . '/Auth.php';
 require_once $pastaApp . '/Roteador.php';
 require_once $pastaApp . '/Sync.php';
 require_once $pastaApp . '/Prints.php';
+require_once $pastaApp . '/BauArquivos.php';
 require_once $pastaApp . '/Links.php';
 require_once $pastaApp . '/ConfiguracaoBanco.php';
 require_once $pastaApp . '/Ids.php';
@@ -45,18 +46,19 @@ function senhaDo(array $corpo): string
 }
 
 // Arquivo enviado no campo 'arquivo' do multipart. Erros do PHP viram mensagens para o usuário.
-function arquivoEnviado(array $arquivos): string
+// $oQue e $limite ajustam o texto: prints falam de "imagem" e 8 MB; o Baú, de "arquivo" e 10 MB.
+function arquivoEnviado(array $arquivos, string $oQue = 'a imagem', string $limite = '8 MB', string $codigoGrande = 'imagem_grande'): string
 {
     $envio = $arquivos['arquivo'] ?? null;
-    if (!is_array($envio)) {
-        throw new HttpErro('Envie uma imagem.', 'arquivo_ausente', 400);
+    if (!is_array($envio) || is_array($envio['error'] ?? null)) {
+        throw new HttpErro('Envie ' . ($oQue === 'a imagem' ? 'uma imagem' : 'um arquivo') . '.', 'arquivo_ausente', 400);
     }
     $codigo = (int) ($envio['error'] ?? UPLOAD_ERR_NO_FILE);
     if ($codigo === UPLOAD_ERR_INI_SIZE || $codigo === UPLOAD_ERR_FORM_SIZE) {
-        throw new HttpErro('A imagem passou de 8 MB.', 'imagem_grande', 413);
+        throw new HttpErro(ucfirst($oQue) . " passou de $limite.", $codigoGrande, 413);
     }
     if ($codigo !== UPLOAD_ERR_OK) {
-        throw new HttpErro('Não foi possível receber a imagem. Tente de novo.', 'upload_invalido', 400);
+        throw new HttpErro("Não foi possível receber $oQue. Tente de novo.", 'upload_invalido', 400);
     }
     return (string) $envio['tmp_name'];
 }
@@ -156,6 +158,37 @@ try {
         header('Cache-Control: private, max-age=31536000, immutable');
         header('X-Content-Type-Options: nosniff');
         readfile($caminho);
+        exit;
+    }, true);
+
+    // Arquivos do Baú (fotos e PDFs).
+    $pastaBau = $config['PASTA_BAU'] ?? $pastaApp . '/dados/bau';
+    $r->rota('POST', 'bau/arquivos', function (array $c) use ($pastaBau) {
+        BauArquivos::conferirEnvio($c['arquivos'], $c['post'], $c['tamanho_corpo'], $c['tipo_conteudo']);
+        $id = $c['post']['id'] ?? '';
+        $nome = $c['post']['nome'] ?? '';
+        $categoriaId = $c['post']['categoria_id'] ?? null;
+        BauArquivos::conferirCampos($id, $nome, $categoriaId);
+        $item = (new BauArquivos($c['db'], $pastaBau))->receber(
+            $id,
+            arquivoEnviado($c['arquivos'], 'o arquivo', '10 MB', 'arquivo_grande'),
+            $nome,
+            $categoriaId,
+        );
+        return ['item' => $item];
+    }, true);
+    $r->rota('GET', 'bau/arquivos/(?<id>[^/]+)', function (array $c) use ($pastaBau) {
+        $info = (new BauArquivos($c['db'], $pastaBau))->arquivo($c['params']['id']);
+        if (!is_file($info['caminho'])) {
+            throw new HttpErro('Arquivo não encontrado.', 'arquivo_nao_encontrado', 404);
+        }
+        // Resposta binária. O tipo é o validado no upload; nosniff impede o navegador de adivinhar outro.
+        header('Content-Type: ' . $info['mime']);
+        header('Content-Length: ' . filesize($info['caminho']));
+        header("Content-Disposition: inline; filename*=UTF-8''" . rawurlencode($info['nome']));
+        header('Cache-Control: private, max-age=31536000, immutable');
+        header('X-Content-Type-Options: nosniff');
+        readfile($info['caminho']);
         exit;
     }, true);
 
