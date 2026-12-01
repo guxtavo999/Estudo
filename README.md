@@ -160,7 +160,7 @@ Quando você mudar o código e quiser publicar:
 2. Rode `node tools/empacotar.mjs` de novo.
 3. Envie `public.zip` pelo Gerenciador de Arquivos, na pasta do site, e **extraia por cima** (substitui os arquivos).
 4. Envie `app.zip` pela pasta `app-estudos/app` e **extraia por cima**. O `config.php` e a pasta `dados/` não estão no pacote, então não são substituídos.
-5. Se a mudança incluir alteração no banco, rode `php /home/u123456789/app-estudos/app/instalar.php` no terminal da Hostinger. Ele aplica só o que falta e não apaga dados. Sem terminal, peça ajuda. **Faça isso logo depois de extrair o `app.zip`, antes de abrir o app:** se o código novo rodar com o banco antigo, a sincronização falha em todos os aparelhos até a migração ser aplicada. (A versão com categorias e arquivos no Baú muda o banco.)
+5. Alterações no banco são aplicadas sozinhas: na primeira vez que o app (já instalado) chama o servidor depois da atualização, ele aplica só o que falta, sem apagar dados, e grava a marca `app/dados/esquema-<código>.ok`. Não precisa de terminal. Se quiser aplicar na mão, `php /home/u123456789/app-estudos/app/instalar.php` faz o mesmo.
 
 Os `.htaccess` do site e do servidor não precisam mudar.
 

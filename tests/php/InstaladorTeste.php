@@ -264,3 +264,21 @@ teste('banco de antes das categorias do Bau migra: tabela bau_categorias e colun
     igual('https://a.dev', $pdo->query("SELECT url FROM bau_itens WHERE id = 'item-antigo'")->fetchColumn(), 'item preservado');
     apagarPastaInstalador($pasta);
 });
+
+teste('atualizacao automatica: app instalado com banco antigo migra uma vez e grava a marca', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $schema = __DIR__ . '/../../app/schema.sql';
+    Db::aplicarSchema($pdo, file_get_contents(__DIR__ . '/fixtures/schema-antes-categorias.sql'));
+    igual(false, Instalador::atualizarSeNecessario($pdo, $schema, $pasta), 'sem trava nao mexe');
+    Instalador::travar($pasta);
+    igual(true, Instalador::atualizarSeNecessario($pdo, $schema, $pasta));
+    verdadeiro(Instalador::tabelaExiste($pdo, 'bau_categorias'), 'bau_categorias nao criada');
+    verdadeiro(in_array('categoria_id', Instalador::colunas($pdo, 'bau_itens'), true), 'categoria_id ausente');
+    igual(1, count(glob($pasta . '/esquema-*.ok')));
+    igual(false, Instalador::atualizarSeNecessario($pdo, $schema, $pasta), 'segunda chamada nao faz nada');
+    foreach (glob($pasta . '/*') as $a) {
+        unlink($a);
+    }
+    rmdir($pasta);
+});

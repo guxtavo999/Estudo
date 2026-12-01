@@ -240,6 +240,10 @@ try {
 
     $token = $_COOKIE[COOKIE_SESSAO] ?? null;
     $db = Db::conectar($config);
+    // Versão nova publicada com mudança no banco: aplica as migrações na primeira chamada (sem terminal).
+    if ($caminho['rota'] !== 'instalar') {
+        Instalador::atualizarSeNecessario($db->pdo(), $pastaApp . '/schema.sql', $pastaDados);
+    }
     $auth = new Auth($db);
     if ($achado['sessao']) {
         exigirSessao($auth, $token);

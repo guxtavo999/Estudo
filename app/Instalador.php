@@ -234,6 +234,46 @@ final class Instalador
         return ['resultado' => self::CRIADO, 'migracoes' => []];
     }
 
+    // Atualização automática do banco depois de publicar uma versão nova (sem precisar de terminal).
+    // Só age em app já instalado (com a trava). Cada versão do schema.sql (pelo hash) roda uma vez:
+    // depois fica a marca app/dados/esquema-<hash>.ok e as próximas chamadas só conferem esse arquivo.
+    // Devolve true se aplicou algo nesta chamada. Falha é registrada no log e tenta de novo na próxima.
+    public static function atualizarSeNecessario(PDO $pdo, string $arquivoSchema, string $pastaDados): bool
+    {
+        if (!self::travado($pastaDados)) {
+            return false;
+        }
+        $marca = $pastaDados . '/esquema-' . substr((string) md5_file($arquivoSchema), 0, 12) . '.ok';
+        if (is_file($marca)) {
+            return false;
+        }
+        $trava = fopen($pastaDados . '/esquema.lock', 'c');
+        if ($trava === false) {
+            return false;
+        }
+        try {
+            flock($trava, LOCK_EX); // dois pedidos ao mesmo tempo: o segundo espera e encontra a marca
+            if (is_file($marca)) {
+                return false;
+            }
+            self::instalar($pdo, (string) file_get_contents($arquivoSchema), $pastaDados);
+            if (self::faltantes($pdo) !== [] || self::migracoesPendentes($pdo) !== []) {
+                return false;
+            }
+            foreach (glob($pastaDados . '/esquema-*.ok') ?: [] as $antiga) {
+                @unlink($antiga);
+            }
+            file_put_contents($marca, date('c') . "\n");
+            return true;
+        } catch (Throwable $e) {
+            error_log('Atualização automática do banco falhou: ' . self::diagnostico($e));
+            return false;
+        } finally {
+            flock($trava, LOCK_UN);
+            fclose($trava);
+        }
+    }
+
     // Trava: cria app/dados/instalado.lock. A instalação pela web só roda sem essa trava.
     public static function travar(string $pastaDados): void
     {
