@@ -13,10 +13,15 @@ final class Instalador
         'contador', 'usuario', 'sessoes', 'tentativas_login', 'uso_ia', 'uso_ia_minuto',
     ];
 
+    // Tabelas sincronizadas (com coluna rev). O contador semeado começa no maior rev delas.
+    public const TABELAS_CONTEUDO = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'cards', 'atividade'];
+
     // Resultado de instalar(): o que foi feito nesta rodada.
     public const CRIADO = 'criado';
     public const MIGRADO = 'migrado';
     public const JA_INSTALADO = 'ja_instalado';
+    // Banco com parte das tabelas: só a linha de comando repara. Nada é alterado.
+    public const INCOMPLETA = 'incompleta';
 
     public static function driver(PDO $pdo): string
     {
@@ -143,19 +148,41 @@ final class Instalador
                 continue;
             }
             [, $tipo, $tabela] = $m;
+            // O INSERT do contador não roda aqui: ele é semeado por semearContador(), que usa o maior rev.
             if ($tipo === 'CREATE TABLE' && !self::tabelaExiste($pdo, $tabela)) {
                 $pdo->exec($comando);
                 $criadas[] = $tabela;
-            } elseif ($tipo === 'INSERT INTO' && in_array($tabela, $criadas, true)) {
+            } elseif ($tipo === 'INSERT INTO' && $tabela !== 'contador' && in_array($tabela, $criadas, true)) {
                 $pdo->exec($comando);
             }
         }
         return $criadas;
     }
 
+    // Semeia a linha id = 1 do contador quando ela falta (tabela recriada ou linha apagada).
+    // Começa em max(3, maior rev já gravado), para proximoRev() nunca reusar um rev que um cliente já recebeu.
+    public static function semearContador(PDO $pdo): void
+    {
+        if (!self::tabelaExiste($pdo, 'contador')) {
+            return;
+        }
+        if ((int) $pdo->query('SELECT COUNT(*) FROM contador WHERE id = 1')->fetchColumn() > 0) {
+            return;
+        }
+        $maior = 3;
+        foreach (self::TABELAS_CONTEUDO as $tabela) {
+            if (self::tabelaExiste($pdo, $tabela)) {
+                $maior = max($maior, (int) $pdo->query('SELECT COALESCE(MAX(rev), 0) FROM ' . $tabela)->fetchColumn());
+            }
+        }
+        $st = $pdo->prepare('INSERT INTO contador (id, valor) VALUES (1, ?)');
+        $st->execute([$maior]);
+    }
+
     // Instala, migra ou repara. Banco completo: só aplica migrações aditivas (com $somenteSeNovo, não faz nada).
     // Banco vazio: cria tudo (schema.sql) e grava a trava. Banco parcial (tabela faltando, ex.: instalação
     // interrompida): aplica as migrações e cria só as tabelas que faltam, sem tocar nos dados existentes.
+    // Com $somenteSeNovo (web), banco parcial devolve INCOMPLETA sem alterar nada: o reparo é só pela linha de comando.
     public static function instalar(PDO $pdo, string $schemaSql, string $pastaDados, bool $somenteSeNovo = false): array
     {
         $faltam = self::faltantes($pdo);
@@ -164,9 +191,13 @@ final class Instalador
                 return ['resultado' => self::JA_INSTALADO, 'migracoes' => []];
             }
             self::garantirUtf8mb4($pdo);
+            self::semearContador($pdo);
             return ['resultado' => self::MIGRADO, 'migracoes' => self::aplicarMigracoes($pdo)];
         }
         $algumaExiste = count($faltam) < count(self::TABELAS);
+        if ($somenteSeNovo && $algumaExiste) {
+            return ['resultado' => self::INCOMPLETA, 'migracoes' => []];
+        }
         if (self::driver($pdo) === 'mysql') {
             self::tentarCharsetDoBanco($pdo);
             $schemaSql = self::ajustarSchemaMysql($schemaSql);
@@ -177,6 +208,7 @@ final class Instalador
             $migracoes = self::aplicarMigracoes($pdo);
         }
         self::criarTabelasFaltantes($pdo, $schemaSql);
+        self::semearContador($pdo);
         if ($algumaExiste) {
             return ['resultado' => self::MIGRADO, 'migracoes' => $migracoes];
         }

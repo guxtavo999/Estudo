@@ -164,8 +164,9 @@ try {
         return \Ia\Revisao::pelaRota($config, $c['db'], $c['corpo']['assunto_id'] ?? null);
     }, true);
 
-    // Instalação pela web: só na 1ª visita, enquanto não houver a trava app/dados/instalado.lock
-    // e a tabela usuario ainda não existir. Depois disso responde 403 e não faz nada.
+    // Instalação pela web: só na 1ª visita, em banco sem nenhuma tabela do app e sem a trava
+    // app/dados/instalado.lock. Banco completo responde 403; banco parcial responde 409 e não é alterado.
+    // Reparo e migrações ficam só em php app/instalar.php.
     $pastaDados = $pastaApp . '/dados';
     $r->rota('GET', 'instalar', function (array $c) use ($pastaDados, $pastaApp) {
         if (Instalador::travado($pastaDados)) {
@@ -182,6 +183,9 @@ try {
             // Sem usuário/host do banco na resposta: só o log do servidor recebe o detalhe.
             error_log('Instalação pela web falhou: ' . Instalador::diagnostico($e));
             throw new HttpErro('Não foi possível instalar o banco. Confira os dados do banco em config.php e tente de novo.', 'instalacao_falhou', 500);
+        }
+        if ($resultado['resultado'] === Instalador::INCOMPLETA) {
+            throw new HttpErro('Instalação incompleta. Rode php app/instalar.php no servidor (veja o README).', 'instalacao_incompleta', 409);
         }
         if ($resultado['resultado'] === Instalador::JA_INSTALADO) {
             Instalador::travar($pastaDados);

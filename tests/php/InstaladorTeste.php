@@ -149,3 +149,59 @@ teste('diagnostico nao vaza a mensagem do PDO (usuario e host do banco)', functi
     verdadeiro(!str_contains($d, 'usuario_secreto') && !str_contains($d, 'host-secreto'), 'vazou: ' . $d);
     verdadeiro(str_contains($d, 'PDOException'), 'sem classe');
 });
+
+teste('web em banco parcial nao altera nada e devolve incompleta', function () {
+    $pdo = bancoAntigoInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta, true);
+    igual(Instalador::INCOMPLETA, $r['resultado']);
+    igual(3, count(Instalador::migracoesPendentes($pdo)), 'migracoes nao podem ser aplicadas pela web');
+    igual(false, Instalador::tabelaExiste($pdo, 'materias'), 'tabela criada pela web');
+    igual(false, Instalador::travado($pasta), 'trava criada em instalacao incompleta');
+    apagarPastaInstalador($pasta);
+});
+
+teste('web em banco vazio instala e grava a trava', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta, true);
+    igual(Instalador::CRIADO, $r['resultado']);
+    igual([], Instalador::faltantes($pdo));
+    verdadeiro(Instalador::travado($pasta), 'lock nao criado');
+    apagarPastaInstalador($pasta);
+});
+
+teste('cli em banco parcial repara: migra e cria as tabelas que faltam', function () {
+    $pdo = bancoAntigoInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual([], Instalador::faltantes($pdo));
+    igual([], Instalador::migracoesPendentes($pdo));
+    apagarPastaInstalador($pasta);
+});
+
+teste('contador recriado parte do maior rev gravado, nao de 3', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    Db::aplicarSchema($pdo, $sql);
+    $pdo->exec("INSERT INTO notas (id, rev, criado_em, atualizado_em, assunto_id, texto, ordem) VALUES ('n40', 40, 0, 0, 'a1', 'x', 0)");
+    $pdo->exec('DROP TABLE contador');
+    $r = Instalador::instalar($pdo, $sql, $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual(41, (new Db($pdo))->proximoRev());
+    apagarPastaInstalador($pasta);
+});
+
+teste('linha id=1 do contador apagada e semeada a partir do maior rev', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    $sql = file_get_contents(__DIR__ . '/../../app/schema.sql');
+    Db::aplicarSchema($pdo, $sql);
+    $pdo->exec("INSERT INTO cards (id, rev, criado_em, atualizado_em, tipo, conteudo, intervalo_dias, repeticoes) VALUES ('c7', 7, 0, 0, 'livre', 'x', 0, 0)");
+    $pdo->exec('DELETE FROM contador WHERE id = 1');
+    Instalador::instalar($pdo, $sql, $pasta);
+    igual(8, (new Db($pdo))->proximoRev());
+    apagarPastaInstalador($pasta);
+});
