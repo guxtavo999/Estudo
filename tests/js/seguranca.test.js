@@ -32,6 +32,12 @@ test('CSP: libera só o que o app usa (fontes do Google, capas https, blobs)', (
   for (const v of ["'self'", 'https:', 'data:', 'blob:']) assert.ok(p['img-src'].includes(v), `img-src sem ${v}`);
 });
 
+// Antivírus como o Kaspersky acrescentam diretivas ao fim da CSP sem pôr ";" antes.
+test('CSP termina com ";" para extensões que acrescentam diretivas', () => {
+  const m = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(ler('index.html'));
+  assert.ok(m[1].trimEnd().endsWith(';'));
+});
+
 test('index.html não manda o endereço do app para outros sites (referrer)', () => {
   assert.match(ler('index.html'), /<meta name="referrer" content="same-origin">/);
 });
