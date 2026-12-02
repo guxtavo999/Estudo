@@ -123,6 +123,8 @@ main#tela {
   padding: 34px 44px 60px;
   max-width: 1180px;
   width: 100%;
+  /* Centraliza o conteúdo quando a tela é mais larga que 1180px. */
+  margin: 0 auto;
   /* Item de grade: sem isto, a coluna 1fr nunca fica menor que o conteúdo mais largo
      (ex.: um campo de texto grande) e a tela inteira passa da largura do celular. */
   min-width: 0;

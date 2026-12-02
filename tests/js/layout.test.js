@@ -17,6 +17,10 @@ test('main#tela pode encolher na grade (min-width: 0)', () => {
   assert.match(bloco(css('telas.css'), 'main#tela'), /min-width:\s*0/);
 });
 
+test('main#tela é centralizado na área ao lado do trilho em telas largas', () => {
+  assert.match(bloco(css('telas.css'), 'main#tela'), /margin:\s*0 auto/);
+});
+
 test('nome da matéria ocupa o espaço disponível, sem a largura fixa do input', () => {
   const regra = bloco(css('materia.css'), '.mat-nome');
   assert.match(regra, /flex:\s*1 1 0/);
