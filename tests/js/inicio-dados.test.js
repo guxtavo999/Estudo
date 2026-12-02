@@ -51,3 +51,14 @@ test('frente do card aceita JSON e texto puro', () => {
   assert.equal(frenteDoCard('texto solto'), 'texto solto');
   assert.equal(frenteDoCard(null), '');
 });
+
+test('matéria leva o ícone escolhido, ou null quando não tem', () => {
+  const r = resumoInicio({
+    materias: [
+      { id: 'm1', nome: 'Matemática', cor: '#4fd1c5', ordem: 0, icone: '🧮' },
+      { id: 'm2', nome: 'Inglês', cor: '#ff6b8b', ordem: 1 },
+    ],
+  }, AGORA, HOJE);
+  assert.equal(r.porMateria[0].icone, '🧮');
+  assert.equal(r.porMateria[1].icone, null);
+});

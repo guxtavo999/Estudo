@@ -22,7 +22,7 @@ final class Sync
 
     // Tipo de cada campo: str, int, ou com sufixo "null" quando a coluna aceita NULL.
     private const TIPOS = [
-        'materias' => ['nome' => 'str', 'cor' => 'str', 'ordem' => 'int'],
+        'materias' => ['nome' => 'str', 'cor' => 'str', 'ordem' => 'int', 'icone' => 'strnull'],
         'assuntos' => ['materia_id' => 'str', 'titulo' => 'str', 'etiquetas' => 'str'],
         'notas' => ['assunto_id' => 'str', 'texto' => 'str', 'ordem' => 'int'],
         'prints' => ['assunto_id' => 'str', 'ordem' => 'int'], // criação é pelo upload (Task 4)
@@ -43,7 +43,7 @@ final class Sync
     // Tamanho máximo, em caracteres, dos campos de texto: o VARCHAR da coluna (schema.sql).
     // Campos TEXT usam 16383 caracteres, que cabem em 65535 bytes mesmo em utf8mb4.
     private const TAMANHOS = [
-        'materias' => ['nome' => 120, 'cor' => 9],
+        'materias' => ['nome' => 120, 'cor' => 9, 'icone' => 40],
         'assuntos' => ['materia_id' => 36, 'titulo' => 200, 'etiquetas' => 16383],
         'notas' => ['assunto_id' => 36, 'texto' => 16383],
         'prints' => ['assunto_id' => 36],

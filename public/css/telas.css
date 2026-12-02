@@ -75,6 +75,12 @@
   flex: none;
 }
 
+.aba .pino-ico {
+  font-size: 14px;
+  line-height: 1;
+  flex: none;
+}
+
 .aba .qtd {
   margin-left: auto;
   margin-right: 12px;
@@ -820,4 +826,151 @@ a.item {
 .etq-tag:focus-visible {
   outline: 2px solid var(--prog);
   outline-offset: 2px;
+}
+
+/* Botão "Gerenciar matérias" (Início) e caixa de gerenciamento (telas/materias-gerenciar.js). */
+.btn-gerenciar {
+  margin-left: auto;
+  min-height: var(--toque);
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--suave);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mat-ico {
+  margin-right: 8px;
+}
+
+.gerenciar-materias {
+  margin: auto;
+  width: min(640px, calc(100vw - 32px));
+  max-height: 85vh;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--papel);
+  color: var(--tinta);
+  overflow: hidden;
+  box-shadow: 0 40px 80px -20px #000;
+}
+
+.gerenciar-materias::backdrop {
+  background: rgba(8, 8, 24, 0.6);
+}
+
+.gerenciar-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 22px;
+  border-bottom: 1px solid #dcdef5;
+}
+
+.gerenciar-topo h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.gerenciar-corpo {
+  padding: 16px 22px 22px;
+  overflow-y: auto;
+  max-height: calc(85vh - 70px);
+}
+
+.mat-lista {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.mat-linha {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #f1f2fb;
+}
+
+.mat-setas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mat-setas .btn-sec {
+  min-width: 36px;
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 14px;
+}
+
+.mat-setas .btn-sec[disabled] {
+  opacity: 0.35;
+}
+
+.mat-nome-linha {
+  flex: 1 1 140px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--tinta);
+  background: #fff;
+  border: 1px solid #dcdef5;
+  border-radius: 10px;
+}
+
+.mat-icone {
+  min-height: 40px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--tinta);
+  background: #fff;
+  border: 1px solid #dcdef5;
+  border-radius: 10px;
+}
+
+.mat-cor-linha {
+  width: 44px;
+  height: 40px;
+  padding: 2px;
+  background: #fff;
+  border: 1px solid #dcdef5;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.mat-novo {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #dcdef5;
+}
+
+.mat-novo h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.mat-novo-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mat-novo .btn {
+  justify-self: start;
 }

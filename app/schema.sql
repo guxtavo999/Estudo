@@ -13,7 +13,8 @@ CREATE TABLE materias (
     apagado_em BIGINT NULL,
     nome VARCHAR(120) NOT NULL,
     cor VARCHAR(9) NOT NULL,
-    ordem INT NOT NULL DEFAULT 0
+    ordem INT NOT NULL DEFAULT 0,
+    icone VARCHAR(40) NULL
 );
 
 CREATE TABLE assuntos (

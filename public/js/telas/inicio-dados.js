@@ -54,6 +54,7 @@ export function resumoInicio({ materias = [], assuntos = [], prints = [], cards 
       id: m.id,
       nome: m.nome,
       cor: m.cor,
+      icone: m.icone ?? null,
       assuntos: assuntosDaMateria.length,
       prints: printsDaMateria.length,
       revisar: cardsDaMateria.filter((c) => vencido(c, agora)).length,

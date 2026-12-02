@@ -4,6 +4,7 @@ import { aoMudar } from '../dados/sync.js';
 import { el, corSegura, plural } from '../ui/dom.js';
 import { menuConta } from '../ui/conta.js';
 import { resumoInicio } from './inicio-dados.js';
+import { abrirGerenciador, ID_BOTAO } from './materias-gerenciar.js';
 
 export const id = 'inicio';
 
@@ -78,7 +79,7 @@ function sequenciaCard(r) {
 
 function cartaMateria(m) {
   return el('a', { classe: 'mat', href: `#materia/${m.id}`, estilo: `--c:${corSegura(m.cor)}` }, [
-    el('h4', { texto: m.nome }),
+    el('h4', {}, [m.icone ? el('span', { classe: 'mat-ico', 'aria-hidden': 'true', texto: m.icone }) : null, m.nome]),
     el('p', { texto: `${plural(m.assuntos, 'assunto', 'assuntos')}, ${plural(m.prints, 'print', 'prints')}` }),
     el('div', { classe: 'barra', role: 'progressbar', 'aria-label': `Em dia: ${m.progresso}%`, 'aria-valuenow': String(m.progresso), 'aria-valuemin': '0', 'aria-valuemax': '100' },
       [el('span', { estilo: `width:${m.progresso}%` })]),
@@ -150,7 +151,13 @@ export async function montar(alvo, params = {}) {
       ]),
       menuConta({ classe: 'conta-cel' }),
       el('div', { classe: 'grade-inicio' }, [baralho(r, primeira ? { id: primeira.id } : null), sequenciaCard(r)]),
-      el('div', { classe: 'bloco-t', id: 'suas-materias' }, [el('h3', { texto: 'Suas matérias' })]),
+      el('div', { classe: 'bloco-t', id: 'suas-materias' }, [
+        el('h3', { texto: 'Suas matérias' }),
+        el('button', {
+          type: 'button', id: ID_BOTAO, classe: 'btn-gerenciar', texto: 'Gerenciar matérias',
+          onclick: (e) => abrirGerenciador(e.currentTarget),
+        }),
+      ]),
       materias,
       el('div', { classe: 'bloco-t' }, [
         el('h3', { texto: 'Guardado recentemente no Baú' }),

@@ -60,6 +60,10 @@ final class Instalador
         if (self::tabelaExiste($pdo, 'uso_ia') && !in_array('esgotado', self::colunas($pdo, 'uso_ia'), true)) {
             $pendentes[] = ['uso_ia.esgotado', 'ALTER TABLE uso_ia ADD COLUMN esgotado INT NOT NULL DEFAULT 0'];
         }
+        // Matéria com ícone escolhido pelo usuário (NULL = ícone padrão do app).
+        if (self::tabelaExiste($pdo, 'materias') && !in_array('icone', self::colunas($pdo, 'materias'), true)) {
+            $pendentes[] = ['materias.icone', 'ALTER TABLE materias ADD COLUMN icone VARCHAR(40) NULL'];
+        }
         if (!self::tabelaExiste($pdo, 'uso_ia_minuto')) {
             $pendentes[] = ['uso_ia_minuto', 'CREATE TABLE uso_ia_minuto (minuto BIGINT PRIMARY KEY, tokens INT NOT NULL DEFAULT 0)'];
         }

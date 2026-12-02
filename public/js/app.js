@@ -106,7 +106,7 @@ async function atualizarTrilho() {
     ...r.porMateria.map((m) => el('a', {
       classe: 'aba', href: `#materia/${encodeURIComponent(m.id)}`, 'data-tela': 'materia', 'data-id': m.id,
       estilo: `--c:${corSegura(m.cor)}`,
-    }, [el('span', { classe: 'pino' }), m.nome])),
+    }, [m.icone ? el('span', { classe: 'pino-ico', 'aria-hidden': 'true', texto: m.icone }) : el('span', { classe: 'pino' }), m.nome])),
     el('div', { classe: 'rodape' }, [
       menuConta({ classe: 'conta-rail' }),
       el('button', { classe: 'busca-atalho', type: 'button', onclick: () => window.dispatchEvent(new Event('estudos:buscar')) }, [
