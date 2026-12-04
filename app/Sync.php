@@ -68,8 +68,11 @@ final class Sync
     ];
 
     private Db $db;
+    /** @var string[] arquivos de itens apagados; removidos do disco só depois que a transação grava */
+    private array $arquivosApagados = [];
 
-    public function __construct(Db $db)
+    // $pastas: entidade => pasta dos arquivos (prints, bau_itens). Sem a pasta, apagar só marca apagado_em.
+    public function __construct(Db $db, private array $pastas = [])
     {
         $this->db = $db;
     }
@@ -80,7 +83,8 @@ final class Sync
     public function enviar(array $mudancas): array
     {
         $pdo = $this->db->pdo();
-        return $this->db->transacao(function () use ($mudancas, $pdo) {
+        $this->arquivosApagados = [];
+        $resultado = $this->db->transacao(function () use ($mudancas, $pdo) {
             $maiorRev = 0;
             $conflitos = [];
             $rejeitados = [];
@@ -111,6 +115,10 @@ final class Sync
             }
             return ['rev_atual' => $maiorRev, 'conflitos' => $conflitos, 'rejeitados' => $rejeitados];
         });
+        foreach ($this->arquivosApagados as $caminho) {
+            @unlink($caminho);
+        }
+        return $resultado;
     }
 
     // Devolve tudo com rev > $desde, inclusive apagado. rev_atual = maior rev devolvida (ou $desde).
@@ -206,6 +214,7 @@ final class Sync
             $agora = $this->db->agoraMs();
             $this->db->pdo()->prepare("UPDATE $entidade SET rev = ?, atualizado_em = ?, apagado_em = ? WHERE id = ?")
                 ->execute([$rev, $agora, $agora, $m['id']]);
+            $this->marcarArquivoParaRemover($entidade, $linha);
             return [$rev, null];
         }
 
@@ -242,6 +251,16 @@ final class Sync
             return [null, $conflito];
         }
         return [$this->atualizar($entidade, $m['id'], $campos, $ressuscitar), $conflito];
+    }
+
+    // O nome do arquivo vem do banco (id.ext, gravado pelo upload); basename garante que nada sai da pasta.
+    private function marcarArquivoParaRemover(string $entidade, array $linha): void
+    {
+        $pasta = $this->pastas[$entidade] ?? null;
+        $arquivo = (string) ($linha['arquivo'] ?? '');
+        if ($pasta !== null && $arquivo !== '') {
+            $this->arquivosApagados[] = $pasta . '/' . basename($arquivo);
+        }
     }
 
     // Item do tipo 'arquivo' só nasce pelo upload (precisa do arquivo no disco) e não troca de tipo.

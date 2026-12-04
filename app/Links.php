@@ -99,6 +99,11 @@ final class Links
     private static function ipPublico(string $ip): bool
     {
         if (!str_contains($ip, ':')) {
+            // O filtro do PHP não cobre 100.64.0.0/10 (CGNAT, rede interna de provedores).
+            $long = ip2long($ip);
+            if ($long !== false && ($long & 0xFFC00000) === 0x64400000) {
+                return false;
+            }
             return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
         }
         $bin = @inet_pton($ip);

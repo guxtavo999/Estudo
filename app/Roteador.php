@@ -20,6 +20,28 @@ function exigirCabecalho(string $metodo, ?string $xEstudos): void
     }
 }
 
+// Criar a senha é aberto a quem chegar primeiro. Com SETUP_TOKEN no config.php, só quem sabe o código cria.
+// Sem SETUP_TOKEN, nada muda (instalações antigas continuam funcionando).
+function exigirTokenDeInstalacao(string $esperado, mixed $recebido): void
+{
+    if ($esperado === '') {
+        return;
+    }
+    if (!is_string($recebido) || !hash_equals($esperado, $recebido)) {
+        throw new HttpErro('Informe o código de instalação (SETUP_TOKEN do config.php).', 'token_instalacao', 403);
+    }
+}
+
+// HTTPS direto ou atrás de proxy (a hospedagem pode terminar o TLS e não preencher HTTPS).
+// Só decide a flag Secure do cookie: um X-Forwarded-Proto falso não dá acesso a nada.
+function requisicaoHttps(array $server): bool
+{
+    if (!empty($server['HTTPS']) && $server['HTTPS'] !== 'off') {
+        return true;
+    }
+    return strtolower((string) ($server['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+}
+
 function exigirSessao(Auth $auth, ?string $token): void
 {
     if (!$auth->validar($token)) {

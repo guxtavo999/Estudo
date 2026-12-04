@@ -23,7 +23,7 @@ async function postar(caminho, corpo) {
     dados = null;
   }
   if (resposta.ok && dados?.ok) return { ok: true };
-  return { ok: false, erro: dados?.erro ?? 'Algo deu errado. Tente de novo.' };
+  return { ok: false, erro: dados?.erro ?? 'Algo deu errado. Tente de novo.', codigo: dados?.codigo };
 }
 
 export const id = 'login';
@@ -53,6 +53,11 @@ export function montar(alvo, { temSenha = true, aoEntrar = () => {} } = {}) {
     campos.push(el('div', { classe: 'campo' }, [el('label', { for: 'confirmar', texto: 'Repita a senha' }), confirmar]));
   }
 
+  // Código de instalação (SETUP_TOKEN do config.php): o campo só aparece quando o servidor o exige.
+  const codigo = el('input', { id: 'codigo', name: 'codigo', type: 'password', autocomplete: 'off' });
+  const campoCodigo = el('div', { classe: 'campo', hidden: true }, [el('label', { for: 'codigo', texto: 'Código de instalação' }), codigo]);
+  campos.push(campoCodigo);
+
   const form = el('form', { novalidate: true }, [...campos, botao, erroEl]);
 
   form.addEventListener('submit', async (e) => {
@@ -77,11 +82,17 @@ export function montar(alvo, { temSenha = true, aoEntrar = () => {} } = {}) {
       return;
     }
     botao.disabled = true;
-    const r = await postar(temSenha ? './api/entrar' : './api/senha', { senha: valor });
+    const corpo = temSenha ? { senha: valor } : { senha: valor, token: codigo.value };
+    const r = await postar(temSenha ? './api/entrar' : './api/senha', corpo);
     botao.disabled = false;
     if (!r.ok) {
       erroEl.textContent = r.erro;
-      senha.select();
+      if (r.codigo === 'token_instalacao') {
+        campoCodigo.hidden = false;
+        codigo.focus();
+      } else {
+        senha.select();
+      }
       return;
     }
     aoEntrar();

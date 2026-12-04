@@ -10,6 +10,11 @@ return [
         'senha' => 'SENHA_DO_BANCO',
     ],
 
+    // Código para criar a senha na primeira visita. Recomendado: sem ele, quem abrir o endereço antes de você
+    // pode criar a senha. Escolha um texto longo e aleatório; o app pede o código na tela "Crie sua senha".
+    // Depois que a senha existe, ele não é mais usado.
+    'SETUP_TOKEN' => '',
+
     // Desenvolvimento local sem MySQL (opcional). Com DB_DRIVER => 'sqlite', 'banco' é ignorado.
     // O arquivo é criado e recebe o schema na primeira conexão. Nunca use em produção.
     // 'DB_DRIVER' => 'sqlite',

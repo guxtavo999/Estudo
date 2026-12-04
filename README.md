@@ -369,6 +369,7 @@ Você cola a chave no arquivo de configuração no próximo passo.
    - `banco` → `usuario`: o usuário do banco (passo 1).
    - `banco` → `senha`: a senha do banco (passo 1).
    - `GROQ_KEY`: cole a chave da Groq (passo 6). Você mesmo cola; não mande para ninguém.
+   - `SETUP_TOKEN`: invente um texto longo e aleatório (é como uma senha de instalação). Sem ele, qualquer pessoa que abrir o endereço antes de você consegue criar a senha do app. Na tela "Crie sua senha", o app pede esse código.
 3. Salve. Não mude os outros valores: já estão certos.
 
 O `config.php` contém senhas. Ele fica só no servidor.

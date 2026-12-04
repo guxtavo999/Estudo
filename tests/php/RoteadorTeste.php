@@ -73,3 +73,35 @@ teste('separarCaminhoApi acha a base da pasta e a rota', function () {
     igual(['base' => '', 'rota' => ''], separarCaminhoApi('/api/'));
     igual(null, separarCaminhoApi('/outra/coisa'));
 });
+
+teste('token de instalacao: sem SETUP_TOKEN configurado, nao exige nada', function () {
+    exigirTokenDeInstalacao('', null);
+    exigirTokenDeInstalacao('', 'qualquer');
+    verdadeiro(true);
+});
+
+teste('token de instalacao: configurado, recusa ausente, errado e nao-texto com 403', function () {
+    foreach ([null, '', 'errado', 123, ['segredo-123']] as $recebido) {
+        try {
+            exigirTokenDeInstalacao('segredo-123', $recebido);
+        } catch (HttpErro $e) {
+            igual('token_instalacao', $e->codigo);
+            igual(403, $e->status);
+            continue;
+        }
+        throw new FalhaDeTeste('deveria recusar ' . var_export($recebido, true));
+    }
+});
+
+teste('token de instalacao: configurado, aceita o token certo', function () {
+    exigirTokenDeInstalacao('segredo-123', 'segredo-123');
+    verdadeiro(true);
+});
+
+teste('requisicaoHttps: HTTPS ligado ou proxy avisando https; HTTPS=off e http nao', function () {
+    igual(true, requisicaoHttps(['HTTPS' => 'on']));
+    igual(true, requisicaoHttps(['HTTP_X_FORWARDED_PROTO' => 'https']));
+    igual(false, requisicaoHttps(['HTTPS' => 'off']));
+    igual(false, requisicaoHttps(['HTTP_X_FORWARDED_PROTO' => 'http']));
+    igual(false, requisicaoHttps([]));
+});

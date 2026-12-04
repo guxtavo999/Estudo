@@ -334,3 +334,39 @@ teste('bau_itens: item arquivo nao muda de tipo, mas aceita nota, titulo e categ
     igual('meu cv', $linha['nota']);
     igual('x.pdf', $linha['arquivo'], 'campo arquivo fora da lista branca');
 });
+
+// Apagar um print ou arquivo do Baú também remove o arquivo do disco (só depois de gravar a transação).
+teste('apagar print remove o arquivo do disco; item sem arquivo e outras entidades nao quebram', function () {
+    $db = testDb();
+    $pasta = sys_get_temp_dir() . '/estudos-sync-' . bin2hex(random_bytes(6));
+    mkdir($pasta, 0777, true);
+    $sync = new Sync($db, ['prints' => $pasta, 'bau_itens' => $pasta]);
+    $sync->enviar([sincMudanca('materias', SYNC_MATERIA, ['nome' => 'M', 'cor' => '#fff'])]);
+    $sync->enviar([sincMudanca('assuntos', SYNC_ASSUNTO, ['materia_id' => SYNC_MATERIA, 'titulo' => 'A'])]);
+    $idPrint = '44444444-4444-4444-8444-444444444444';
+    $idBau = '55555555-5555-4555-8555-555555555555';
+    $idLink = '66666666-6666-4666-8666-666666666666';
+    $pdo = $db->pdo();
+    $pdo->exec("INSERT INTO prints (id, rev, criado_em, atualizado_em, assunto_id, arquivo, largura, altura, ordem, transcricao, tentativas) VALUES ('$idPrint', 100, 1, 1, '" . SYNC_ASSUNTO . "', '$idPrint.png', 1, 1, 0, 'pendente', 0)");
+    $pdo->exec("INSERT INTO bau_itens (id, rev, criado_em, atualizado_em, tipo, arquivo, arquivo_nome, arquivo_mime, arquivo_bytes) VALUES ('$idBau', 101, 1, 1, 'arquivo', '$idBau.pdf', 'x.pdf', 'application/pdf', 1)");
+    $sync->enviar([sincMudanca('bau_itens', $idLink, ['tipo' => 'link', 'url' => 'https://exemplo.com'])]);
+    file_put_contents("$pasta/$idPrint.png", 'x');
+    file_put_contents("$pasta/$idBau.pdf", 'x');
+
+    $sync->enviar([
+        sincMudanca('prints', $idPrint, [], null, true),
+        sincMudanca('bau_itens', $idBau, [], null, true),
+        sincMudanca('bau_itens', $idLink, [], null, true),
+        sincMudanca('assuntos', SYNC_ASSUNTO, [], null, true),
+    ]);
+    igual(false, is_file("$pasta/$idPrint.png"), 'arquivo do print some');
+    igual(false, is_file("$pasta/$idBau.pdf"), 'arquivo do Baú some');
+});
+
+teste('apagar print sem pasta configurada (Sync sem pastas) segue so marcando apagado_em', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    $sync->enviar([sincMudanca('materias', SYNC_MATERIA, ['nome' => 'M', 'cor' => '#fff'])]);
+    $r = $sync->enviar([sincMudanca('materias', SYNC_MATERIA, [], null, true)]);
+    igual([], $r['rejeitados']);
+});

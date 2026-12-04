@@ -177,3 +177,13 @@ teste('metadados: a busca recebe o IP ja validado para fixar a conexao', functio
     $links->metadados('https://pagina.teste.invalid/');
     igual('93.184.216.34', $ipRecebido, 'IP pinado');
 });
+
+teste('enderecoPermitido recusa a faixa CGNAT 100.64.0.0/10 e aceita fora dela', function () {
+    foreach (['http://100.64.0.1/', 'http://100.100.100.100/', 'http://100.127.255.255/'] as $url) {
+        igual(false, Links::enderecoPermitido($url), "deveria recusar $url");
+    }
+    foreach (['http://100.63.255.255/', 'http://100.128.0.1/'] as $url) {
+        igual(true, Links::enderecoPermitido($url), "deveria aceitar $url");
+    }
+    igual(false, Links::enderecoPermitido('http://[::ffff:100.64.0.1]/'), 'IPv4 CGNAT mapeado em IPv6');
+});

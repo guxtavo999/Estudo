@@ -89,14 +89,21 @@ try {
         erro('Rota não encontrada.', 'nao_encontrado', 404);
     }
     $base = $caminho['base'] === '' ? '/' : $caminho['base'];
-    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $https = requisicaoHttps($_SERVER);
+
+    // Pastas dos arquivos: apagar um print ou item do Baú pela sincronização também apaga o arquivo.
+    $pastasSync = [
+        'prints' => $config['PASTA_PRINTS'] ?? $pastaApp . '/dados/prints',
+        'bau_itens' => $config['PASTA_BAU'] ?? $pastaApp . '/dados/bau',
+    ];
 
     $r = new Roteador();
     $r->rota('GET', 'estado', fn(array $c) => [
         'temSenha' => $c['auth']->temSenha(),
         'logado' => $c['auth']->validar($c['token']),
     ], false);
-    $r->rota('POST', 'senha', function (array $c) {
+    $r->rota('POST', 'senha', function (array $c) use ($config) {
+        exigirTokenDeInstalacao((string) ($config['SETUP_TOKEN'] ?? ''), $c['corpo']['token'] ?? null);
         $c['cookie']($c['auth']->definirSenha(senhaDo($c['corpo'])));
         return ['logado' => true];
     }, false);
@@ -115,11 +122,11 @@ try {
         return [];
     }, true);
 
-    $r->rota('POST', 'sync', function (array $c) {
+    $r->rota('POST', 'sync', function (array $c) use ($pastasSync) {
         if (!isset($c['corpo']['mudancas']) || !is_array($c['corpo']['mudancas'])) {
             throw new SyncErro('Envie a lista de mudanças.');
         }
-        return (new Sync($c['db']))->enviar($c['corpo']['mudancas']);
+        return (new Sync($c['db'], $pastasSync))->enviar($c['corpo']['mudancas']);
     }, true);
     $r->rota('GET', 'sync', function (array $c) {
         $desde = $c['get']['desde'] ?? '0';
