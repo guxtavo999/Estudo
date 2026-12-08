@@ -49,7 +49,10 @@ async function blocoAssunto(a, dados, urls) {
       lerEtiquetas(a.etiquetas).length
         ? el('div', { classe: 'etq' }, lerEtiquetas(a.etiquetas).map((t) => el('button', { type: 'button', classe: 'etq-tag', 'data-etiqueta': t, 'aria-label': `Buscar etiqueta ${t}`, texto: '#' + t })))
         : null,
-      ...notas.slice(0, 2).map(notaDoBloco),
+      // Prévia de altura fixa; o assunto aberto mostra tudo. tabindex: rolar pelo teclado.
+      notas.length
+        ? el('div', { classe: 'bloco-notas', tabindex: '0', role: 'region', 'aria-label': `Notas de ${a.titulo || 'Sem título'}` }, notas.slice(0, 2).map(notaDoBloco))
+        : null,
       notas.length > 2 ? el('a', { classe: 'mais-notas', href, texto: `+ ${plural(notas.length - 2, 'nota', 'notas')}` }) : null,
     ]),
     pilhaArea,
