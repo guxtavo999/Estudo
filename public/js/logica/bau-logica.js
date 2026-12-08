@@ -119,3 +119,9 @@ export function dominioDo(item) {
     return null;
   }
 }
+
+// Ids dos arquivos recém-enviados que devem abrir o bloco Editar. Quem chama esvazia `novos` depois de usar,
+// para o bloco não reabrir em redesenhos seguintes.
+export function idsParaAbrir(itens, novos) {
+  return itens.filter((i) => novos.has(i.id)).map((i) => i.id);
+}

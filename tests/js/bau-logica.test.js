@@ -1,8 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  contarPorTipo, filtrarItens, estadosDo, formatarDuracao, tituloExibido, dominioDo,
+  contarPorTipo, filtrarItens, estadosDo, formatarDuracao, tituloExibido, dominioDo, idsParaAbrir,
 } from '../../public/js/logica/bau-logica.js';
+
+test('idsParaAbrir devolve só os ids novos que ainda existem', () => {
+  const lista = [{ id: 'a', tipo: 'arquivo' }, { id: 'b', tipo: 'link' }, { id: 'c', tipo: 'arquivo' }];
+  assert.deepEqual(idsParaAbrir(lista, new Set(['c', 'a', 'x'])), ['a', 'c']);
+  assert.deepEqual(idsParaAbrir(lista, new Set()), []);
+});
 
 const itens = [
   { id: '1', tipo: 'link', criado_em: 1, url: 'https://www.mdn.dev/x' },
