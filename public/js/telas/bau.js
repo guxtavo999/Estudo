@@ -11,7 +11,7 @@ import { el } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
 import { detectarTipo } from '../logica/bau-detectar.js';
 import {
-  FILTROS, contarPorTipo, filtrarItens, contarPorCategoria, ordenarCategorias, naCategoria,
+  FILTROS, contarPorTipo, filtrarItens, contarPorCategoria, ordenarCategorias, naCategoria, idsParaAbrir,
 } from '../logica/bau-logica.js';
 import { reduzirImagem, ImagemIlegivel } from '../logica/imagem.js';
 import { uuid } from '../logica/uuid.js';
@@ -90,6 +90,7 @@ export async function montar(alvo, params = {}) {
   let editandoCategorias = false;
   let escolha = 'auto';
   const urls = new Map(); // id do arquivo pendente -> URL de objeto do blob local
+  const novosArquivos = new Set(); // arquivos enviados agora: o bloco Editar abre uma vez, no próximo desenho
 
   const campo = el('input', { type: 'text', 'aria-label': 'O que guardar' });
   const autor = el('input', { type: 'text', placeholder: 'Ex.: Robert C. Martin', 'aria-label': 'Autor do livro', maxlength: '200' });
@@ -143,7 +144,7 @@ export async function montar(alvo, params = {}) {
     for (const arquivo of arquivos) {
       try {
         const preparado = await prepararArquivo(arquivo);
-        await enviarArquivo({ ...preparado, categoria_id: categoriaDestino() });
+        novosArquivos.add(await enviarArquivo({ ...preparado, categoria_id: categoriaDestino() }));
         guardados++;
       } catch (erro) {
         aviso(erro instanceof Error && erro.message ? erro.message : 'Não foi possível anexar um arquivo.', 'erro');
@@ -316,6 +317,10 @@ export async function montar(alvo, params = {}) {
       })))
       : el('p', { classe: 'vazio', texto: itens.length ? 'Nada nesse filtro ainda.' : 'Nada guardado ainda. Cole um link, escreva uma dica ou anexe uma foto ou PDF acima.' }));
     restaurarEstado(estado);
+    for (const idNovo of idsParaAbrir(itens, novosArquivos)) {
+      areaGrade.querySelector(`details.item-editar[data-item="${CSS.escape(idNovo)}"]`)?.setAttribute('open', '');
+    }
+    novosArquivos.clear();
   }
 
   async function apagarItem(item) {
