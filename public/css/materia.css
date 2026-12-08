@@ -99,6 +99,13 @@
   margin-top: 10px;
 }
 
+.bloco-notas {
+  max-height: 166px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--suave) transparent;
+}
+
 .mais-notas {
   display: inline-flex;
   align-items: center;
@@ -513,7 +520,8 @@
 .nota-mover:focus-visible,
 .mat-cor input:focus-visible,
 .arquivo:focus-within,
-.mais-notas:focus-visible {
+.mais-notas:focus-visible,
+.bloco-notas:focus-visible {
   outline: 3px solid var(--prosp);
   outline-offset: 3px;
   border-radius: 6px;

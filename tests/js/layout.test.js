@@ -31,3 +31,11 @@ test('no celular o título do assunto ganha a linha inteira', () => {
   const celular = css('materia.css').slice(css('materia.css').indexOf('@media (max-width: 760px)'));
   assert.match(bloco(celular, '.assunto-titulo', true), /flex-basis:\s*100%/);
 });
+
+test('na tela da matéria as notas do assunto viram uma prévia com rolagem', () => {
+  const regra = bloco(css('materia.css'), '.bloco-notas');
+  assert.match(regra, /max-height:\s*\d+px/);
+  assert.match(regra, /overflow-y:\s*auto/);
+  // .nota também é usada na tela do assunto, que mostra tudo.
+  assert.doesNotMatch(bloco(css('materia.css'), '.nota'), /max-height/);
+});
