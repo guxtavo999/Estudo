@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lerEtiquetas, normalizarEtiqueta, novaOrdem } from '../../public/js/telas/assunto.js';
+import { lerEtiquetas, normalizarEtiqueta, novaOrdem, precisaConfirmar } from '../../public/js/telas/assunto.js';
 
 test('lerEtiquetas aceita array JSON e ignora lixo', () => {
   assert.deepEqual(lerEtiquetas('["css","js"]'), ['css', 'js']);
@@ -23,4 +23,12 @@ test('novaOrdem devolve só as notas que mudaram de posição', () => {
     { id: 'b', ordem: 0 },
     { id: 'a', ordem: 1 },
   ]);
+});
+
+test('precisaConfirmar: nota vazia ou só com espaços some direto; com texto pede confirmação', () => {
+  assert.equal(precisaConfirmar(''), false);
+  assert.equal(precisaConfirmar('   \n '), false);
+  assert.equal(precisaConfirmar(null), false);
+  assert.equal(precisaConfirmar(undefined), false);
+  assert.equal(precisaConfirmar('oi'), true);
 });

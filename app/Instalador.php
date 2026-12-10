@@ -9,12 +9,12 @@ final class Instalador
 
     // Todas as tabelas do schema.sql. Instalação só está completa com todas elas.
     public const TABELAS = [
-        'materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade',
+        'materias', 'assuntos', 'notas', 'prints', 'anexos', 'bau_itens', 'bau_categorias', 'cards', 'atividade',
         'contador', 'usuario', 'sessoes', 'tentativas_login', 'uso_ia', 'uso_ia_minuto',
     ];
 
     // Tabelas sincronizadas (com coluna rev). O contador semeado começa no maior rev delas.
-    public const TABELAS_CONTEUDO = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
+    public const TABELAS_CONTEUDO = ['materias', 'assuntos', 'notas', 'prints', 'anexos', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
 
     // Resultado de instalar(): o que foi feito nesta rodada.
     public const CRIADO = 'criado';

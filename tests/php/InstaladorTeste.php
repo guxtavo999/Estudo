@@ -282,3 +282,25 @@ teste('atualizacao automatica: app instalado com banco antigo migra uma vez e gr
     }
     rmdir($pasta);
 });
+
+teste('banco de antes dos anexos migra: tabela anexos criada e dados antigos preservados', function () {
+    $pdo = sqliteMemoriaInstalador();
+    $pasta = pastaTemporariaInstalador();
+    Db::aplicarSchema($pdo, file_get_contents(__DIR__ . '/fixtures/schema-antes-categorias.sql'));
+    igual(true, in_array('anexos', Instalador::faltantes($pdo), true), 'anexos deveria faltar');
+    $pdo->exec("INSERT INTO bau_itens (id, rev, tipo, url) VALUES ('item-antigo', 4, 'link', 'https://a.dev')");
+    $r = Instalador::instalar($pdo, file_get_contents(__DIR__ . '/../../app/schema.sql'), $pasta);
+    igual(Instalador::MIGRADO, $r['resultado']);
+    igual([], Instalador::faltantes($pdo));
+    $colunas = Instalador::colunas($pdo, 'anexos');
+    foreach (['id', 'rev', 'criado_em', 'atualizado_em', 'apagado_em', 'assunto_id', 'arquivo', 'arquivo_nome', 'arquivo_bytes'] as $c) {
+        verdadeiro(in_array($c, $colunas, true), "anexos sem $c");
+    }
+    igual('https://a.dev', $pdo->query("SELECT url FROM bau_itens WHERE id = 'item-antigo'")->fetchColumn(), 'item preservado');
+    apagarPastaInstalador($pasta);
+});
+
+teste('anexos esta nas listas de tabelas e de conteudo do instalador', function () {
+    verdadeiro(in_array('anexos', Instalador::TABELAS, true), 'TABELAS sem anexos');
+    verdadeiro(in_array('anexos', Instalador::TABELAS_CONTEUDO, true), 'TABELAS_CONTEUDO sem anexos');
+});

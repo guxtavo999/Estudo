@@ -318,6 +318,16 @@
   font-size: 16px;
 }
 
+.nota-apagar {
+  margin-right: auto;
+  min-height: var(--toque);
+  padding: 0 12px;
+  border-radius: 10px;
+  color: #b3203f; /* vermelho escuro: o --erro claro some no fundo claro da nota */
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .nota-mover:disabled {
   opacity: 0.35;
   cursor: default;
@@ -344,6 +354,40 @@
 
 .pilha-area {
   min-width: 0;
+}
+
+/* ---------- Anexos (PDF) ---------- */
+.anexos {
+  margin-top: 28px;
+}
+
+.anexos-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.anexo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--mesa);
+  border-radius: 12px;
+}
+
+.anexo-nome {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.anexo-tamanho {
+  color: var(--suave);
+  font-size: 13px;
 }
 
 .pilha {
@@ -518,6 +562,7 @@
 .chip-x:focus-visible,
 .chip-sugestao:focus-visible,
 .nota-mover:focus-visible,
+.nota-apagar:focus-visible,
 .mat-cor input:focus-visible,
 .arquivo:focus-within,
 .mais-notas:focus-visible,

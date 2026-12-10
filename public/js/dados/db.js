@@ -3,10 +3,14 @@
 import { aviso } from '../ui/aviso.js';
 
 const NOME = 'estudos';
-const VERSAO = 2;
-export const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
+const VERSAO = 3;
+export const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'anexos', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
 const LOJAS_EXTRAS = ['fila', 'meta', 'prints_pendentes', 'arquivos_pendentes'];
 const CHAVE_DA_LOJA = { fila: 'chave', meta: 'chave' };
+
+// Versões antigas descartavam entidades que não conheciam (bau_categorias, anexos) mas avançavam o rev:
+// quem sobe de 1 ou 2 para a versão atual zera o rev, e a próxima sincronização puxa tudo de novo.
+export const precisaRepuxar = (versaoAntiga) => versaoAntiga >= 1 && versaoAntiga < VERSAO;
 
 let conexao = null;
 
@@ -20,9 +24,7 @@ function abrir() {
       for (const nome of [...ENTIDADES, ...LOJAS_EXTRAS]) {
         if (!bd.objectStoreNames.contains(nome)) bd.createObjectStore(nome, { keyPath: CHAVE_DA_LOJA[nome] ?? 'id' });
       }
-      // Versão 1 descartava entidades que não conhecia (ex.: bau_categorias) mas avançava o rev:
-      // zerar o rev faz a próxima sincronização puxar tudo de novo.
-      if (ev.oldVersion >= 1 && ev.oldVersion < 2) req.transaction.objectStore('meta').delete('rev');
+      if (precisaRepuxar(ev.oldVersion)) req.transaction.objectStore('meta').delete('rev');
     };
     // Outra aba ainda usa a versão antiga: a abertura espera até ela fechar. Avisa o usuário enquanto espera.
     req.onblocked = () => aviso('Feche outras abas do app para atualizar.', 'erro');

@@ -55,6 +55,19 @@ CREATE TABLE prints (
     tentativas INT NOT NULL DEFAULT 0
 );
 
+-- PDFs anexados a um assunto (envio direto pela rota de anexos; a sincronização só lista e apaga).
+CREATE TABLE anexos (
+    id VARCHAR(36) PRIMARY KEY,
+    rev BIGINT NOT NULL,
+    criado_em BIGINT,
+    atualizado_em BIGINT,
+    apagado_em BIGINT NULL,
+    assunto_id VARCHAR(36) NOT NULL,
+    arquivo VARCHAR(255) NOT NULL,
+    arquivo_nome VARCHAR(255) NOT NULL,
+    arquivo_bytes INT NOT NULL
+);
+
 CREATE TABLE bau_itens (
     id VARCHAR(36) PRIMARY KEY,
     rev BIGINT NOT NULL,

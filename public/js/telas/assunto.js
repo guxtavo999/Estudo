@@ -1,13 +1,14 @@
-// Tela Assunto: título, etiquetas, notas (autosave e reordenação) e prints (colar, enviar, pilha).
+// Tela Assunto: título, etiquetas, notas (autosave e reordenação), prints (colar, enviar, pilha) e anexos em PDF.
 import * as db from '../dados/db.js';
 import { salvar, apagar, aoMudar, enviarPrint, sincronizar, aguardarSincronizacao } from '../dados/sync.js';
-import { chamar } from '../dados/api.js';
+import { chamar, SemRede } from '../dados/api.js';
 import { gerarUm } from '../logica/gerar-revisao.js';
 import { revelarCartas } from '../ui/revelacao.js';
 import { el, plural } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
 import { renderMarcacao } from '../logica/marcacao.js';
 import { reduzirImagem, ImagemIlegivel } from '../logica/imagem.js';
+import { erroDoPdf, formatarTamanho } from '../logica/anexos.js';
 import { montarPilha } from '../ui/pilha.js';
 import { abrirVisualizador } from '../ui/visualizador.js';
 import { diaLocal } from './inicio-dados.js';
@@ -35,13 +36,14 @@ export function normalizarEtiqueta(texto) {
 }
 
 async function carregar(assuntoId) {
-  const [assuntos, notas, prints] = await Promise.all(['assuntos', 'notas', 'prints'].map((e) => db.todos(e)));
+  const [assuntos, notas, prints, anexos] = await Promise.all(['assuntos', 'notas', 'prints', 'anexos'].map((e) => db.todos(e)));
   const assunto = vivos(assuntos).find((a) => a.id === assuntoId) ?? null;
   return {
     assunto,
     todosAssuntos: vivos(assuntos),
     notas: vivos(notas).filter((n) => n.assunto_id === assuntoId).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)),
     prints: vivos(prints).filter((p) => p.assunto_id === assuntoId).sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)),
+    anexos: vivos(anexos).filter((a) => a.assunto_id === assuntoId).sort((a, b) => (a.criado_em ?? 0) - (b.criado_em ?? 0)),
   };
 }
 
@@ -113,9 +115,12 @@ export function novaOrdem(notas, de, para) {
   return lista.map((n, i) => ({ id: n.id, ordem: i })).filter((r, i) => (notas[i]?.id !== r.id) || (notas[i]?.ordem !== r.ordem));
 }
 
+// Nota vazia (ou só espaços) some sem perguntar; com texto, pede confirmação.
+export const precisaConfirmar = (texto) => !!texto && texto.trim() !== '';
+
 // Uma nota: área de leitura (marcação renderizada) que vira campo de texto ao clicar.
 // Autosave 600 ms depois da última tecla; `pendentes` guarda o envio que ainda não saiu.
-function linhaNota(nota, i, total, { pendentes, reordenar, arrastar, focar = false }) {
+function linhaNota(nota, i, total, { pendentes, reordenar, apagarNota, arrastar, focar = false }) {
   const campo = el('textarea', { classe: 'nota-campo', rows: '3', hidden: true, 'aria-label': `Texto da nota ${i + 1}` });
   campo.value = nota.texto ?? '';
   const leitura = el('div', { classe: 'nota-texto', tabindex: '0', role: 'button', 'aria-label': `Editar nota ${i + 1}` });
@@ -154,7 +159,20 @@ function linhaNota(nota, i, total, { pendentes, reordenar, arrastar, focar = fal
   const subir = el('button', { type: 'button', classe: 'nota-mover', 'aria-label': `Subir nota ${i + 1}`, texto: '↑', disabled: i === 0, onclick: () => reordenar(i, i - 1) });
   const descer = el('button', { type: 'button', classe: 'nota-mover', 'aria-label': `Descer nota ${i + 1}`, texto: '↓', disabled: i === total - 1, onclick: () => reordenar(i, i + 1) });
 
-  const linha = el('div', { classe: 'nota', draggable: 'true', 'data-nota': nota.id }, [leitura, campo, el('div', { classe: 'nota-acoes' }, [subir, descer])]);
+  const apagarEstaNota = async () => {
+    // Solta o autosave pendente: depois de apagada, o temporizador não pode devolver o texto.
+    clearTimeout(timer);
+    timer = null;
+    pendentes.delete(flush);
+    if (precisaConfirmar(campo.value) && !window.confirm('Apagar esta nota? Essa ação não pode ser desfeita.')) {
+      gravarTexto(); // desistiu: o que foi digitado continua salvo
+      return;
+    }
+    await apagarNota(nota);
+  };
+  const apagarBotao = el('button', { type: 'button', classe: 'nota-apagar', 'aria-label': `Apagar nota ${i + 1}`, texto: 'Apagar', onclick: apagarEstaNota });
+
+  const linha = el('div', { classe: 'nota', draggable: 'true', 'data-nota': nota.id }, [leitura, campo, el('div', { classe: 'nota-acoes' }, [apagarBotao, subir, descer])]);
   linha.addEventListener('dragstart', (e) => { arrastar.de = i; e.dataTransfer?.setData('text/plain', nota.id); });
   linha.addEventListener('dragover', (e) => e.preventDefault());
   linha.addEventListener('drop', (e) => { e.preventDefault(); if (arrastar.de != null) reordenar(arrastar.de, i); arrastar.de = null; });
@@ -186,8 +204,8 @@ async function apagarPrint(p) {
   }
 }
 
-async function apagarAssunto(assunto, notas, prints) {
-  if (!window.confirm(`Apagar o assunto "${assunto.titulo}", com suas notas e prints? Essa ação não pode ser desfeita.`)) return;
+async function apagarAssunto(assunto, notas, prints, anexos) {
+  if (!window.confirm(`Apagar o assunto "${assunto.titulo}", com suas notas, prints e anexos? Essa ação não pode ser desfeita.`)) return;
   // O assunto sai primeiro: some da tela mesmo que as notas ou prints falhem depois.
   try {
     await apagar('assuntos', assunto.id);
@@ -197,7 +215,7 @@ async function apagarAssunto(assunto, notas, prints) {
   }
   location.hash = `#materia/${encodeURIComponent(assunto.materia_id)}`;
   let falhas = 0;
-  for (const item of [...notas.map((n) => () => apagar('notas', n.id)), ...prints.map((p) => () => apagarPrint(p))]) {
+  for (const item of [...notas.map((n) => () => apagar('notas', n.id)), ...prints.map((p) => () => apagarPrint(p)), ...anexos.map((a) => () => apagar('anexos', a.id))]) {
     await item().catch(() => { falhas++; });
   }
   if (falhas) aviso(`Assunto apagado, mas ${plural(falhas, 'item não foi removido', 'itens não foram removidos')}. Eles não aparecem mais nas telas.`, 'erro');
@@ -223,6 +241,41 @@ async function adicionarImagens(assuntoId, arquivos, prints) {
   return imagens.length;
 }
 
+// Seção de anexos: PDFs de estudo deste assunto. O envio é direto (sem fila offline); `enviando` trava um segundo envio.
+function secaoAnexos(anexos, { enviando, anexar }) {
+  const entrada = el('input', {
+    type: 'file', accept: 'application/pdf', classe: 'sr-only', disabled: enviando,
+    onchange: (e) => {
+      const arquivo = e.target.files[0];
+      e.target.value = '';
+      if (arquivo) anexar(arquivo);
+    },
+  });
+  return el('section', { classe: 'anexos', 'aria-label': 'Anexos' }, [
+    el('div', { classe: 'bloco-t' }, [
+      el('h3', { texto: 'Anexos' }),
+      el('label', { classe: 'btn-sec arquivo' }, [enviando ? 'Enviando…' : 'Anexar PDF', entrada]),
+    ]),
+    anexos.length
+      ? el('ul', { classe: 'anexos-lista' }, anexos.map((a) => el('li', { classe: 'anexo' }, [
+          el('span', { classe: 'anexo-nome', texto: a.arquivo_nome }),
+          el('span', { classe: 'anexo-tamanho', texto: formatarTamanho(a.arquivo_bytes ?? 0) }),
+          el('a', {
+            classe: 'btn-sec', href: `./api/anexos/${encodeURIComponent(a.id)}/arquivo`, target: '_blank', rel: 'noopener',
+            'aria-label': `Abrir ${a.arquivo_nome}`, texto: 'Abrir',
+          }),
+          el('button', {
+            type: 'button', classe: 'btn-sec perigo', 'aria-label': `Apagar ${a.arquivo_nome}`, texto: 'Apagar',
+            onclick: () => {
+              if (!window.confirm(`Apagar o anexo "${a.arquivo_nome}"?`)) return;
+              apagar('anexos', a.id).catch(() => aviso('Não foi possível apagar o anexo.', 'erro'));
+            },
+          }),
+        ])))
+      : el('p', { classe: 'dica-colar', texto: 'Nenhum PDF anexado.' }),
+  ]);
+}
+
 const temImagem = (lista) => !!lista && [...lista].some((f) => f.type.startsWith('image/'));
 
 export async function montar(alvo, params = {}) {
@@ -238,6 +291,7 @@ export async function montar(alvo, params = {}) {
   // Painel da revisão gerada: fica fora da área redesenhada e é recolocado a cada desenho (os cards aparecem e ficam).
   const painel = el('div', { classe: 'gerar-painel', 'aria-live': 'polite' });
   let gerando = false;
+  let enviandoAnexo = false;
 
   // Uma chamada por clique: cada uma gasta uma requisição diária da IA.
   async function gerarRevisao(assuntoId) {
@@ -270,6 +324,34 @@ export async function montar(alvo, params = {}) {
     const mudancas = novaOrdem(notas, de, para);
     for (const m of mudancas) await salvar('notas', m).catch(() => aviso('Não foi possível reordenar.', 'erro'));
   }
+
+  // Sobe um PDF por vez, direto ao servidor. A linha local entra com o que o servidor devolveu (inclui o rev).
+  async function anexarPdf(assuntoId, arquivo) {
+    if (enviandoAnexo) return;
+    const erro = erroDoPdf(arquivo);
+    if (erro) { aviso(erro, 'erro'); return; }
+    enviandoAnexo = true;
+    if (ativo) desenhar();
+    try {
+      const formulario = new FormData();
+      formulario.append('id', uuid());
+      formulario.append('assunto_id', assuntoId);
+      formulario.append('nome', arquivo.name);
+      formulario.append('arquivo', arquivo, arquivo.name);
+      const resposta = await chamar('./api/anexos', { metodo: 'POST', formulario });
+      await db.gravarLocal('anexos', [resposta.anexo]);
+    } catch (e) {
+      aviso(e instanceof SemRede ? 'Sem conexão, tente de novo.' : (e.message || 'Não foi possível anexar o PDF.'), 'erro');
+    } finally {
+      enviandoAnexo = false;
+      if (ativo) {
+        if (digitando()) redesenharAoSair = true;
+        else desenhar();
+      }
+    }
+  }
+
+  const apagarNota = (nota) => apagar('notas', nota.id).catch(() => aviso('Não foi possível apagar a nota.', 'erro'));
 
   async function criarNota(assuntoId, notas) {
     try {
@@ -310,7 +392,7 @@ export async function montar(alvo, params = {}) {
         el('a', { href: '#materia/' + encodeURIComponent(assunto.materia_id), texto: '← Matéria' }),
         campoTitulo(assunto),
         el('button', { type: 'button', classe: 'btn-sec', texto: gerando ? 'Gerando…' : 'Gerar revisão', disabled: gerando, onclick: () => gerarRevisao(assunto.id) }),
-        el('button', { type: 'button', classe: 'btn-sec perigo', texto: 'Apagar assunto', onclick: () => apagarAssunto(assunto, dados.notas, dados.prints) }),
+        el('button', { type: 'button', classe: 'btn-sec perigo', texto: 'Apagar assunto', onclick: () => apagarAssunto(assunto, dados.notas, dados.prints, dados.anexos) }),
       ]),
       painel,
       secaoEtiquetas(assunto, todosAssuntos),
@@ -322,6 +404,7 @@ export async function montar(alvo, params = {}) {
         ...dados.notas.map((n, i) => linhaNota(n, i, dados.notas.length, {
           pendentes,
           reordenar: (de, para) => reordenar(dados.notas, de, para),
+          apagarNota,
           arrastar,
           focar: n.id === idFocar,
         })),
@@ -344,6 +427,7 @@ export async function montar(alvo, params = {}) {
         el('p', { classe: 'dica-colar', texto: 'Cole com Ctrl+V ou arraste imagens para cá.' }),
         areaPilha,
       ]),
+      secaoAnexos(dados.anexos, { enviando: enviandoAnexo, anexar: (arquivo) => anexarPdf(assunto.id, arquivo) }),
     );
   }
 

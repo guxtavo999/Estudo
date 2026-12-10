@@ -13,6 +13,7 @@ require_once $pastaApp . '/Auth.php';
 require_once $pastaApp . '/Roteador.php';
 require_once $pastaApp . '/Sync.php';
 require_once $pastaApp . '/Prints.php';
+require_once $pastaApp . '/Anexos.php';
 require_once $pastaApp . '/BauArquivos.php';
 require_once $pastaApp . '/Links.php';
 require_once $pastaApp . '/ConfiguracaoBanco.php';
@@ -91,9 +92,10 @@ try {
     $base = $caminho['base'] === '' ? '/' : $caminho['base'];
     $https = requisicaoHttps($_SERVER);
 
-    // Pastas dos arquivos: apagar um print ou item do Baú pela sincronização também apaga o arquivo.
+    // Pastas dos arquivos: apagar um print, anexo ou item do Baú pela sincronização também apaga o arquivo.
     $pastasSync = [
         'prints' => $config['PASTA_PRINTS'] ?? $pastaApp . '/dados/prints',
+        'anexos' => $config['PASTA_ANEXOS'] ?? $pastaApp . '/dados/anexos',
         'bau_itens' => $config['PASTA_BAU'] ?? $pastaApp . '/dados/bau',
     ];
 
@@ -170,6 +172,37 @@ try {
         header('Cache-Control: private, max-age=31536000, immutable');
         header('X-Content-Type-Options: nosniff');
         readfile($caminho);
+        exit;
+    }, true);
+
+    // PDFs anexados a um assunto.
+    $pastaAnexos = $config['PASTA_ANEXOS'] ?? $pastaApp . '/dados/anexos';
+    $r->rota('POST', 'anexos', function (array $c) use ($pastaAnexos) {
+        Anexos::conferirEnvio($c['arquivos'], $c['post'], $c['tamanho_corpo'], $c['tipo_conteudo']);
+        $id = $c['post']['id'] ?? '';
+        $assuntoId = $c['post']['assunto_id'] ?? '';
+        $nome = $c['post']['nome'] ?? '';
+        Anexos::conferirCampos($id, $assuntoId, $nome);
+        $anexo = (new Anexos($c['db'], $pastaAnexos))->receber(
+            $id,
+            $assuntoId,
+            arquivoEnviado($c['arquivos'], 'o arquivo', '10 MB', 'arquivo_grande'),
+            $nome,
+        );
+        return ['anexo' => $anexo];
+    }, true);
+    $r->rota('GET', 'anexos/(?<id>[^/]+)/arquivo', function (array $c) use ($pastaAnexos) {
+        $info = (new Anexos($c['db'], $pastaAnexos))->arquivo($c['params']['id']);
+        if (!is_file($info['caminho'])) {
+            throw new HttpErro('Anexo não encontrado.', 'anexo_nao_encontrado', 404);
+        }
+        // Resposta binária. Sempre PDF (validado no upload); nosniff impede o navegador de adivinhar outro tipo.
+        header('Content-Type: application/pdf');
+        header('Content-Length: ' . filesize($info['caminho']));
+        header("Content-Disposition: inline; filename*=UTF-8''" . rawurlencode($info['nome']));
+        header('Cache-Control: private, max-age=31536000, immutable');
+        header('X-Content-Type-Options: nosniff');
+        readfile($info['caminho']);
         exit;
     }, true);
 
