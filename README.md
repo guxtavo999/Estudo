@@ -110,10 +110,16 @@ O assunto é onde você estuda de verdade. Ele junta **notas, prints e etiquetas
   - uma linha começando com `- ` vira item de lista
   - endereços `https://…` viram links clicáveis, que abrem em outra aba
 - **Reordenar:** use as setas ↑ ↓ de cada nota ou arraste a nota para outra posição.
+- **Apagar nota:** o botão **Apagar** de cada nota remove só aquela nota, sem mexer no assunto. Nota com texto pede confirmação; nota vazia some direto.
 
 **Etiquetas**
 - Adicione etiquetas como `#javascript` ou `#gramática`. O app sugere as que você já usou em outros assuntos.
 - Clicar numa etiqueta abre a busca filtrando por ela. O `×` remove a etiqueta do assunto.
+
+**Anexos (PDF)**
+- **Anexar PDF** guarda um material de estudo mais aprofundado dentro do assunto, até **10 MB** por arquivo. Cada assunto tem os seus anexos: para usar o mesmo PDF em outro assunto, anexe-o lá também.
+- **Abrir** mostra o PDF em outra aba; **Apagar** remove o anexo (com confirmação) e também o arquivo do servidor.
+- O envio é direto: precisa de internet na hora de anexar. O servidor confere se o arquivo é mesmo um PDF antes de aceitar. Os anexos não aparecem no Baú.
 
 **Gerar revisão** cria cards com IA só deste assunto (veja a [seção 8](#8-revisão-com-ia-e-repetição-espaçada)).
 
@@ -528,6 +534,7 @@ app/                 servidor (PHP) — fica FORA da pasta pública
   Auth.php           senha, sessões e limite de tentativas
   Sync.php           sincronização por rev e conflitos
   Prints.php         upload e entrega das prints
+  Anexos.php         upload e entrega dos PDFs anexados aos assuntos
   BauArquivos.php    fotos e PDFs do Baú
   Links.php          título e capa de links (com proteção contra SSRF)
   Instalador.php     instalação e migrações automáticas

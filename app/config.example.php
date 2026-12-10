@@ -34,4 +34,5 @@ return [
     // Pasta das prints enviadas. Deixe comentado para usar app/dados/prints (fica fora de public/).
     // 'PASTA_PRINTS' => '/home/USUARIO/estudos-dados/prints',
     // 'PASTA_BAU' => '/home/USUARIO/estudos-dados/bau', // fotos e PDFs do Baú
+    // 'PASTA_ANEXOS' => '/home/USUARIO/estudos-dados/anexos', // PDFs anexados aos assuntos
 ];

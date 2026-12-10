@@ -370,3 +370,29 @@ teste('apagar print sem pasta configurada (Sync sem pastas) segue so marcando ap
     $r = $sync->enviar([sincMudanca('materias', SYNC_MATERIA, [], null, true)]);
     igual([], $r['rejeitados']);
 });
+
+teste('apagar anexo remove o arquivo do disco', function () {
+    $db = testDb();
+    $pasta = sys_get_temp_dir() . '/estudos-sync-' . bin2hex(random_bytes(6));
+    mkdir($pasta, 0777, true);
+    $sync = new Sync($db, ['anexos' => $pasta]);
+    $sync->enviar([sincMudanca('materias', SYNC_MATERIA, ['nome' => 'M', 'cor' => '#fff'])]);
+    $sync->enviar([sincMudanca('assuntos', SYNC_ASSUNTO, ['materia_id' => SYNC_MATERIA, 'titulo' => 'A'])]);
+    $idAnexo = '77777777-7777-4777-8777-777777777777';
+    $db->pdo()->exec("INSERT INTO anexos (id, rev, criado_em, atualizado_em, assunto_id, arquivo, arquivo_nome, arquivo_bytes) VALUES ('$idAnexo', 100, 1, 1, '" . SYNC_ASSUNTO . "', '$idAnexo.pdf', 'x.pdf', 1)");
+    file_put_contents("$pasta/$idAnexo.pdf", 'x');
+
+    $r = $sync->enviar([sincMudanca('anexos', $idAnexo, [], null, true)]);
+    igual([], $r['rejeitados']);
+    igual(false, is_file("$pasta/$idAnexo.pdf"), 'PDF do anexo some');
+    $puxados = array_column($sync->puxar(0)['mudancas']['anexos'], 'apagado_em', 'id');
+    verdadeiro(($puxados[$idAnexo] ?? null) !== null, 'anexo apagado volta com apagado_em');
+    rmdir($pasta);
+});
+
+teste('criar anexo pela sync e recusado com criacao_nao_permitida', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    $r = $sync->enviar([sincMudanca('anexos', '88888888-8888-4888-8888-888888888888', ['assunto_id' => SYNC_ASSUNTO])]);
+    igual('criacao_nao_permitida', $r['rejeitados'][0]['codigo']);
+});

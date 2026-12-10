@@ -18,7 +18,7 @@ final class SyncErro extends RuntimeException
 // Campos aceitos por entidade e seus tipos são listas brancas; id, rev e datas são do servidor.
 final class Sync
 {
-    public const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
+    public const ENTIDADES = ['materias', 'assuntos', 'notas', 'prints', 'anexos', 'bau_itens', 'bau_categorias', 'cards', 'atividade'];
 
     // Tipo de cada campo: str, int, ou com sufixo "null" quando a coluna aceita NULL.
     private const TIPOS = [
@@ -26,6 +26,7 @@ final class Sync
         'assuntos' => ['materia_id' => 'str', 'titulo' => 'str', 'etiquetas' => 'str'],
         'notas' => ['assunto_id' => 'str', 'texto' => 'str', 'ordem' => 'int'],
         'prints' => ['assunto_id' => 'str', 'ordem' => 'int'], // criação é pelo upload (Task 4)
+        'anexos' => ['assunto_id' => 'str'], // criação é pelo upload
         'bau_itens' => [
             'tipo' => 'str', 'url' => 'strnull', 'titulo' => 'strnull', 'autor' => 'strnull', 'imagem' => 'strnull',
             'duracao_s' => 'intnull', 'estado' => 'strnull', 'pagina' => 'intnull', 'materia_id' => 'strnull', 'nota' => 'strnull',
@@ -47,6 +48,7 @@ final class Sync
         'assuntos' => ['materia_id' => 36, 'titulo' => 200, 'etiquetas' => 16383],
         'notas' => ['assunto_id' => 36, 'texto' => 16383],
         'prints' => ['assunto_id' => 36],
+        'anexos' => ['assunto_id' => 36],
         'bau_itens' => ['tipo' => 8, 'url' => 16383, 'titulo' => 300, 'autor' => 200, 'imagem' => 16383, 'estado' => 12, 'materia_id' => 36, 'nota' => 16383, 'categoria_id' => 36],
         'bau_categorias' => ['nome' => 60],
         'cards' => ['assunto_id' => 36, 'materia_id' => 36, 'tipo' => 10, 'conteudo' => 16383, 'origem' => 16383],
@@ -244,6 +246,9 @@ final class Sync
         if ($linha === null) {
             if ($entidade === 'prints') {
                 throw new SyncErro('Imagens são enviadas pelo upload, não pela sincronização.', 'criacao_nao_permitida');
+            }
+            if ($entidade === 'anexos') {
+                throw new SyncErro('Anexos são enviados pelo upload, não pela sincronização.', 'criacao_nao_permitida');
             }
             return [$this->inserir($entidade, $m['id'], $campos), $conflito];
         }
