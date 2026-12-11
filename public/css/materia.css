@@ -548,6 +548,9 @@
   color: var(--papel);
   font-size: 14px;
   max-width: 70ch;
+  /* OCR longo não pode crescer a linha auto do grid e zerar a do print. */
+  max-height: 20vh;
+  overflow-y: auto;
 }
 
 .vis-texto[hidden] {
