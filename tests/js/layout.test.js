@@ -39,3 +39,9 @@ test('na tela da matéria as notas do assunto viram uma prévia com rolagem', ()
   // .nota também é usada na tela do assunto, que mostra tudo.
   assert.doesNotMatch(bloco(css('materia.css'), '.nota'), /max-height/);
 });
+
+test('no visualizador, o texto extraído rola sozinho e não empurra o print para fora da tela', () => {
+  const regra = bloco(css('materia.css'), '.vis-texto');
+  assert.match(regra, /max-height:\s*\d+vh/);
+  assert.match(regra, /overflow-y:\s*auto/);
+});

@@ -2,7 +2,7 @@
 // Shell do app: cache com a lista ASSETS (tests/js/assets.test.js confere que ela está completa).
 // Navegação (index.html): rede primeiro, com cache de reserva offline. Demais arquivos do shell: cache-first.
 // Prints (api/prints/<id>/arquivo) e arquivos do Baú (api/bau/arquivos/<id>): cache-first, só respostas ok. Demais chamadas à API: sempre rede.
-const CACHE_VERSION = 'v23';
+const CACHE_VERSION = 'v24';
 const CACHE = `estudo-${CACHE_VERSION}`;
 const CACHE_PRINTS = 'estudo-prints-v1';
 const ASSETS = [
