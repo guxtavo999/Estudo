@@ -396,3 +396,22 @@ teste('criar anexo pela sync e recusado com criacao_nao_permitida', function () 
     $r = $sync->enviar([sincMudanca('anexos', '88888888-8888-4888-8888-888888888888', ['assunto_id' => SYNC_ASSUNTO])]);
     igual('criacao_nao_permitida', $r['rejeitados'][0]['codigo']);
 });
+
+teste('ordem do assunto e gravada e devolvida', function () {
+    $sync = new Sync(testDb());
+    $sync->enviar([sincMudanca('assuntos', SYNC_ASSUNTO, ['materia_id' => SYNC_MATERIA, 'titulo' => 'CSS', 'ordem' => 2])]);
+    $linhas = array_column($sync->puxar(0)['mudancas']['assuntos'], 'ordem', 'id');
+    igual(2, (int) $linhas[SYNC_ASSUNTO]);
+});
+
+teste('reordenar assunto sobe o rev mas nao muda atualizado_em', function () {
+    $db = testDb();
+    $sync = new Sync($db);
+    $sync->enviar([sincMudanca('assuntos', SYNC_ASSUNTO, ['materia_id' => SYNC_MATERIA, 'titulo' => 'CSS'])]);
+    $db->pdo()->exec('UPDATE assuntos SET atualizado_em = 111');
+    $antes = (int) $db->pdo()->query('SELECT rev FROM assuntos')->fetchColumn();
+    $sync->enviar([sincMudanca('assuntos', SYNC_ASSUNTO, ['ordem' => 3])]);
+    $linha = $db->pdo()->query('SELECT * FROM assuntos')->fetch();
+    igual(111, (int) $linha['atualizado_em']);
+    verdadeiro((int) $linha['rev'] > $antes, 'rev nao subiu');
+});

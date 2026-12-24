@@ -25,7 +25,8 @@ CREATE TABLE assuntos (
     apagado_em BIGINT NULL,
     materia_id VARCHAR(36) NOT NULL,
     titulo VARCHAR(200) NOT NULL,
-    etiquetas TEXT NOT NULL
+    etiquetas TEXT NOT NULL,
+    ordem INT NOT NULL DEFAULT 0
 );
 
 CREATE TABLE notas (

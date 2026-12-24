@@ -304,3 +304,12 @@ teste('anexos esta nas listas de tabelas e de conteudo do instalador', function 
     verdadeiro(in_array('anexos', Instalador::TABELAS, true), 'TABELAS sem anexos');
     verdadeiro(in_array('anexos', Instalador::TABELAS_CONTEUDO, true), 'TABELAS_CONTEUDO sem anexos');
 });
+
+teste('banco sem assuntos.ordem migra e preserva o assunto', function () {
+    $pdo = sqliteMemoriaInstalador();
+    Db::aplicarSchema($pdo, file_get_contents(__DIR__ . '/fixtures/schema-antes-categorias.sql'));
+    $pdo->exec("INSERT INTO assuntos (id, rev, criado_em, materia_id, titulo, etiquetas) VALUES ('a-antigo', 4, 10, 'm1', 'CSS', '[]')");
+    verdadeiro(in_array('assuntos.ordem', Instalador::aplicarMigracoes($pdo), true), 'migracao ausente');
+    igual(0, (int) $pdo->query("SELECT ordem FROM assuntos WHERE id = 'a-antigo'")->fetchColumn());
+    igual([], Instalador::migracoesPendentes($pdo));
+});

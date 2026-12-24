@@ -11,12 +11,16 @@ import { aviso } from '../ui/aviso.js';
 import { montarPilha } from '../ui/pilha.js';
 import { renderMarcacao } from '../logica/marcacao.js';
 import { diaLocal } from './inicio-dados.js';
-import { srcDoPrint, lerEtiquetas } from './assunto.js';
+import { srcDoPrint, lerEtiquetas, novaOrdem } from './assunto.js';
 
 export const id = 'materia';
 
 const vivos = (lista) => lista.filter((l) => l.apagado_em == null);
 const porOrdem = (a, b) => (a.ordem ?? 0) - (b.ordem ?? 0);
+
+// Assuntos antigos têm todos ordem 0: o desempate mantém a ordem de criação.
+export const ordenarAssuntos = (lista) => [...lista].sort((a, b) => porOrdem(a, b) || (a.criado_em ?? 0) - (b.criado_em ?? 0));
+export const proximaOrdem = (lista) => lista.reduce((max, a) => Math.max(max, a.ordem ?? 0), -1) + 1;
 
 async function carregar() {
   const [materias, assuntos, notas, prints, cards] = await Promise.all(
@@ -32,7 +36,7 @@ function notaDoBloco(nota) {
   return el('div', { classe: 'nota' }, [corpo]);
 }
 
-async function blocoAssunto(a, dados, urls) {
+async function blocoAssunto(a, dados, urls, { i, total, reordenar, arrastar }) {
   const href = `#assunto/${encodeURIComponent(a.id)}`;
   const notas = dados.notas.filter((n) => n.assunto_id === a.id).sort(porOrdem);
   const prints = await Promise.all(dados.prints
@@ -43,9 +47,18 @@ async function blocoAssunto(a, dados, urls) {
   const pilhaArea = el('div', { classe: 'bloco-pilha' });
   montarPilha(pilhaArea, prints.filter((p) => p.src), { espalhar: false, aoAbrir: () => { location.hash = href; } });
 
-  return el('article', { classe: 'assunto-bloco' }, [
+  const mover = (sentido, texto, rotulo, para, disabled) => el('button', {
+    type: 'button', classe: 'nota-mover', texto, disabled, 'data-foco': `${sentido}:${a.id}`,
+    'aria-label': `${rotulo} assunto ${a.titulo || 'Sem título'}`, onclick: () => reordenar(i, para),
+  });
+
+  const bloco = el('article', { classe: 'assunto-bloco', draggable: 'true' }, [
     el('div', { classe: 'assunto-bloco-texto' }, [
-      el('h3', {}, [el('a', { href, texto: a.titulo || 'Sem título' })]),
+      el('div', { classe: 'assunto-bloco-cab' }, [
+        el('h3', {}, [el('a', { href, texto: a.titulo || 'Sem título' })]),
+        mover('subir', '↑', 'Subir', i - 1, i === 0),
+        mover('descer', '↓', 'Descer', i + 1, i === total - 1),
+      ]),
       lerEtiquetas(a.etiquetas).length
         ? el('div', { classe: 'etq' }, lerEtiquetas(a.etiquetas).map((t) => el('button', { type: 'button', classe: 'etq-tag', 'data-etiqueta': t, 'aria-label': `Buscar etiqueta ${t}`, texto: '#' + t })))
         : null,
@@ -57,6 +70,21 @@ async function blocoAssunto(a, dados, urls) {
     ]),
     pilhaArea,
   ]);
+  // Só o arrasto do próprio bloco conta: imagem ou link arrastados de dentro dele não reordenam.
+  bloco.addEventListener('dragstart', (e) => {
+    if (e.target !== bloco) return;
+    arrastar.de = i;
+    e.dataTransfer?.setData('text/plain', a.id);
+  });
+  bloco.addEventListener('dragend', () => { arrastar.de = null; });
+  bloco.addEventListener('dragover', (e) => { if (arrastar.de != null) e.preventDefault(); });
+  bloco.addEventListener('drop', (e) => {
+    if (arrastar.de == null) return;
+    e.preventDefault();
+    reordenar(arrastar.de, i);
+    arrastar.de = null;
+  });
+  return bloco;
 }
 
 export async function montar(alvo, params = {}) {
@@ -66,6 +94,16 @@ export async function montar(alvo, params = {}) {
   // Painel da geração: persiste entre redesenhos e é recolocado em cada desenho.
   const painel = el('div', { classe: 'gerar-painel', 'aria-live': 'polite' });
   let gerando = false;
+  const arrastar = { de: null };
+
+  async function reordenar(assuntos, de, para) {
+    if (de === para || para < 0 || para >= assuntos.length) return;
+    try {
+      for (const mudanca of novaOrdem(assuntos, de, para)) await salvar('assuntos', mudanca);
+    } catch {
+      aviso('Não foi possível reordenar.', 'erro');
+    }
+  }
 
   // Até 3 assuntos com menos cards, um pedido por vez. Para no limite diário e na configuração ausente.
   async function gerarRevisaoMateria(materiaId) {
@@ -114,8 +152,10 @@ export async function montar(alvo, params = {}) {
       alvo.replaceChildren(el('p', { classe: 'vazio', texto: 'Matéria não encontrada.' }));
       return;
     }
-    const assuntos = dados.assuntos.filter((a) => a.materia_id === materia.id).sort((a, b) => (a.criado_em ?? 0) - (b.criado_em ?? 0));
-    const blocos = await Promise.all(assuntos.map((a) => blocoAssunto(a, dados, urls)));
+    const assuntos = ordenarAssuntos(dados.assuntos.filter((a) => a.materia_id === materia.id));
+    const blocos = await Promise.all(assuntos.map((a, i) => blocoAssunto(a, dados, urls, {
+      i, total: assuntos.length, arrastar, reordenar: (de, para) => reordenar(assuntos, de, para),
+    })));
     if (!ativo || minha !== versao || (params.vigente && !params.vigente())) return;
 
     const nome = el('input', {
@@ -132,6 +172,7 @@ export async function montar(alvo, params = {}) {
       salvar('materias', { id: materia.id, cor: cor.value }).catch(() => aviso('Não foi possível trocar a cor.', 'erro'));
     });
 
+    const foco = document.activeElement?.dataset?.foco; // o redesenho não pode tirar o foco do teclado
     alvo.replaceChildren(
       el('div', { classe: 'cab-mat' }, [
         el('div', { classe: 'cab-mat-texto' }, [
@@ -153,11 +194,21 @@ export async function montar(alvo, params = {}) {
         ? el('div', { classe: 'grade-assuntos' }, blocos)
         : el('p', { classe: 'vazio', texto: 'Nenhum assunto ainda. Crie o primeiro com "Novo assunto".' }),
     );
+    if (foco) {
+      const [sentido, idAssunto] = foco.split(':');
+      const outro = sentido === 'subir' ? 'descer' : 'subir';
+      // No topo ou no fim o botão usado fica desabilitado: o foco vai para o par dele.
+      const botao = [foco, `${outro}:${idAssunto}`]
+        .map((f) => alvo.querySelector(`[data-foco="${CSS.escape(f)}"]:not(:disabled)`))
+        .find(Boolean);
+      botao?.focus();
+    }
   }
 
   async function criarAssunto(materiaId) {
     try {
-      const linha = await salvar('assuntos', { materia_id: materiaId, titulo: 'Novo assunto', etiquetas: '[]' });
+      const daMateria = (await carregar()).assuntos.filter((a) => a.materia_id === materiaId);
+      const linha = await salvar('assuntos', { materia_id: materiaId, titulo: 'Novo assunto', etiquetas: '[]', ordem: proximaOrdem(daMateria) });
       await salvar('atividade', { id: diaLocal(new Date()) }).catch(() => {});
       location.hash = `#assunto/${encodeURIComponent(linha.id)}`;
     } catch {

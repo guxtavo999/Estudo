@@ -23,7 +23,7 @@ final class Sync
     // Tipo de cada campo: str, int, ou com sufixo "null" quando a coluna aceita NULL.
     private const TIPOS = [
         'materias' => ['nome' => 'str', 'cor' => 'str', 'ordem' => 'int', 'icone' => 'strnull'],
-        'assuntos' => ['materia_id' => 'str', 'titulo' => 'str', 'etiquetas' => 'str'],
+        'assuntos' => ['materia_id' => 'str', 'titulo' => 'str', 'etiquetas' => 'str', 'ordem' => 'int'],
         'notas' => ['assunto_id' => 'str', 'texto' => 'str', 'ordem' => 'int'],
         'prints' => ['assunto_id' => 'str', 'ordem' => 'int'], // criação é pelo upload (Task 4)
         'anexos' => ['assunto_id' => 'str'], // criação é pelo upload
@@ -307,8 +307,15 @@ final class Sync
         if ($reviver) {
             $atribuicoes[] = 'apagado_em = NULL';
         }
-        $sql = 'UPDATE ' . $entidade . ' SET ' . implode(', ', $atribuicoes) . ', rev = ?, atualizado_em = ? WHERE id = ?';
-        $this->db->pdo()->prepare($sql)->execute([...array_values($campos), $rev, $agora, $id]);
+        $valores = [...array_values($campos), $rev];
+        // Reordenar assunto não é editar: atualizado_em decide o "último assunto" do Início.
+        if ($entidade !== 'assuntos' || array_keys($campos) !== ['ordem']) {
+            $atribuicoes[] = 'atualizado_em = ?';
+            $valores = [...array_values($campos), $agora, $rev];
+        }
+        $atribuicoes[] = 'rev = ?';
+        $sql = 'UPDATE ' . $entidade . ' SET ' . implode(', ', $atribuicoes) . ' WHERE id = ?';
+        $this->db->pdo()->prepare($sql)->execute([...$valores, $id]);
         return $rev;
     }
 

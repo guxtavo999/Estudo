@@ -72,8 +72,21 @@
   align-items: start;
 }
 
+.assunto-bloco-cab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .assunto-bloco h3 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 22px;
+}
+
+.assunto-bloco-cab .nota-mover {
+  color: inherit;
 }
 
 .assunto-bloco h3 a {

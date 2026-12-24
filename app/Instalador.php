@@ -64,6 +64,10 @@ final class Instalador
         if (self::tabelaExiste($pdo, 'materias') && !in_array('icone', self::colunas($pdo, 'materias'), true)) {
             $pendentes[] = ['materias.icone', 'ALTER TABLE materias ADD COLUMN icone VARCHAR(40) NULL'];
         }
+        // Posição do assunto na matéria; 0 em todos os antigos, que seguem pela data de criação.
+        if (self::tabelaExiste($pdo, 'assuntos') && !in_array('ordem', self::colunas($pdo, 'assuntos'), true)) {
+            $pendentes[] = ['assuntos.ordem', 'ALTER TABLE assuntos ADD COLUMN ordem INT NOT NULL DEFAULT 0'];
+        }
         if (!self::tabelaExiste($pdo, 'uso_ia_minuto')) {
             $pendentes[] = ['uso_ia_minuto', 'CREATE TABLE uso_ia_minuto (minuto BIGINT PRIMARY KEY, tokens INT NOT NULL DEFAULT 0)'];
         }
