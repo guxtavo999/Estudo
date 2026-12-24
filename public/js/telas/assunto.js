@@ -1,4 +1,4 @@
-// Tela Assunto: título, etiquetas, notas (autosave e reordenação), prints (colar, enviar, pilha) e anexos em PDF.
+// Tela Assunto: título, etiquetas, notas (autosave e reordenação), prints (colar, enviar, ver) e anexos em PDF.
 import * as db from '../dados/db.js';
 import { salvar, apagar, aoMudar, enviarPrint, sincronizar, aguardarSincronizacao } from '../dados/sync.js';
 import { chamar, SemRede } from '../dados/api.js';
@@ -118,6 +118,14 @@ export function novaOrdem(notas, de, para) {
 // Nota vazia (ou só espaços) some sem perguntar; com texto, pede confirmação.
 export const precisaConfirmar = (texto) => !!texto && texto.trim() !== '';
 
+// O textarea não cresce sozinho; sem isto a nota longa vira uma janelinha com rolagem.
+export function ajustarAltura(campo) {
+  const y = globalThis.scrollY; // zerar a altura encolhe a página e pode fazer a rolagem pular
+  campo.style.height = 'auto';
+  campo.style.height = `${campo.scrollHeight}px`;
+  globalThis.scrollTo?.(0, y);
+}
+
 // Botões de cor e grifo: aplicam os marcadores no trecho selecionado do campo.
 function barraDeMarcacao(campo) {
   const botao = (tipo, rotulo) => el('button', {
@@ -163,6 +171,7 @@ function linhaNota(nota, i, total, { pendentes, reordenar, apagarNota, arrastar,
   const abrir = () => {
     leitura.hidden = true;
     editor.hidden = false;
+    ajustarAltura(campo); // só depois de visível: escondido, o scrollHeight é 0
     campo.focus();
   };
   leitura.addEventListener('click', abrir);
@@ -173,6 +182,7 @@ function linhaNota(nota, i, total, { pendentes, reordenar, apagarNota, arrastar,
     }
   });
   campo.addEventListener('input', () => {
+    ajustarAltura(campo);
     clearTimeout(timer);
     pendentes.add(flush);
     timer = setTimeout(gravarTexto, AUTOSAVE_MS);
@@ -409,6 +419,7 @@ export async function montar(alvo, params = {}) {
     if (idFocar) focarNova = null;
     const areaPilha = el('div', { classe: 'pilha-area' });
     montarPilha(areaPilha, itensPrint, {
+      aberta: true,
       aoAbrir: (i) => abrirVisualizador(itensPrint, i, { aoApagar: (p) => apagarPrint(p).catch(() => aviso('Não foi possível apagar o print.', 'erro')) }),
     });
     alvo.replaceChildren(

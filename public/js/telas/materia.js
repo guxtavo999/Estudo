@@ -1,5 +1,5 @@
 // Tela Matéria: cabeçalho (nome, cor, apagar) e um bloco por assunto, como no protótipo:
-// título, etiquetas, as duas primeiras notas e a pilha de prints (clicar abre o assunto).
+// título, etiquetas, as duas primeiras notas e a pilha de prints (clicar abre a prévia em tela cheia).
 import * as db from '../dados/db.js';
 import { salvar, apagar, aoMudar, sincronizar, aguardarSincronizacao } from '../dados/sync.js';
 import { chamar } from '../dados/api.js';
@@ -9,6 +9,7 @@ import { revelarCartas } from '../ui/revelacao.js';
 import { el, corSegura, plural } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
 import { montarPilha } from '../ui/pilha.js';
+import { abrirVisualizador } from '../ui/visualizador.js';
 import { renderMarcacao } from '../logica/marcacao.js';
 import { diaLocal } from './inicio-dados.js';
 import { srcDoPrint, lerEtiquetas, novaOrdem } from './assunto.js';
@@ -36,7 +37,7 @@ function notaDoBloco(nota) {
   return el('div', { classe: 'nota' }, [corpo]);
 }
 
-async function blocoAssunto(a, dados, urls, { i, total, reordenar, arrastar }) {
+async function blocoAssunto(a, dados, urls, { i, total, reordenar, arrastar, verPrints }) {
   const href = `#assunto/${encodeURIComponent(a.id)}`;
   const notas = dados.notas.filter((n) => n.assunto_id === a.id).sort(porOrdem);
   const prints = await Promise.all(dados.prints
@@ -45,7 +46,8 @@ async function blocoAssunto(a, dados, urls, { i, total, reordenar, arrastar }) {
     .map(async (p) => ({ id: p.id, pendente: !!p.pendente, texto_extraido: p.texto_extraido, src: await srcDoPrint(p, urls) })));
 
   const pilhaArea = el('div', { classe: 'bloco-pilha' });
-  montarPilha(pilhaArea, prints.filter((p) => p.src), { espalhar: false, aoAbrir: () => { location.hash = href; } });
+  const comImagem = prints.filter((p) => p.src);
+  montarPilha(pilhaArea, comImagem, { aoAbrir: () => verPrints(comImagem) });
 
   const mover = (sentido, texto, rotulo, para, disabled) => el('button', {
     type: 'button', classe: 'nota-mover', texto, disabled, 'data-foco': `${sentido}:${a.id}`,
@@ -95,6 +97,9 @@ export async function montar(alvo, params = {}) {
   const painel = el('div', { classe: 'gerar-painel', 'aria-live': 'polite' });
   let gerando = false;
   const arrastar = { de: null };
+  let fecharPrevia = null;
+  // Sem aoApagar: a prévia é só leitura; apagar fica dentro do assunto.
+  const verPrints = (prints) => { fecharPrevia = abrirVisualizador(prints, 0); };
 
   async function reordenar(assuntos, de, para) {
     if (de === para || para < 0 || para >= assuntos.length) return;
@@ -154,7 +159,7 @@ export async function montar(alvo, params = {}) {
     }
     const assuntos = ordenarAssuntos(dados.assuntos.filter((a) => a.materia_id === materia.id));
     const blocos = await Promise.all(assuntos.map((a, i) => blocoAssunto(a, dados, urls, {
-      i, total: assuntos.length, arrastar, reordenar: (de, para) => reordenar(assuntos, de, para),
+      i, total: assuntos.length, arrastar, verPrints, reordenar: (de, para) => reordenar(assuntos, de, para),
     })));
     if (!ativo || minha !== versao || (params.vigente && !params.vigente())) return;
 
@@ -235,6 +240,8 @@ export async function montar(alvo, params = {}) {
   return () => {
     ativo = false;
     parar();
+    // O visualizador mora no body: sem isto, "voltar" deixaria a prévia por cima da outra tela.
+    if (document.querySelector('.visualizador')) fecharPrevia?.();
     for (const url of urls.values()) URL.revokeObjectURL(url);
     urls.clear();
   };

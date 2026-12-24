@@ -125,7 +125,7 @@ O assunto é onde você estuda de verdade. Ele junta **notas, prints e etiquetas
 
 ### 5. Prints que viram texto
 
-| Pilha espalhada | Visualizador em tela cheia |
+| Prints espalhadas | Visualizador em tela cheia |
 |---|---|
 | ![Prints espalhadas](docs/prints/05-prints-pilha.png) | ![Visualizador de prints](docs/prints/06-visualizador.png) |
 
@@ -134,11 +134,11 @@ Print é o jeito mais rápido de guardar algo, e também o mais fácil de perder
 - **Três jeitos de adicionar:** `Ctrl+V` com a print copiada, **arrastar** a imagem para a tela ou o botão **Adicionar imagens** (vários arquivos de uma vez).
 - O app **reduz a imagem** antes de enviar (lado maior de até 1600 px), para economizar internet e espaço sem perder a leitura.
 - Sem internet, a print aparece na hora com a marca **"enviando"** e sobe sozinha quando a conexão voltar.
-- As prints ficam **empilhadas**. Um clique em **"Clique para espalhar"** abre o leque, e um clique numa print abre o **visualizador em tela cheia**:
+- Ao abrir o assunto, **todas as prints aparecem espalhadas**, e um clique numa delas abre o **visualizador em tela cheia**. Na tela da matéria elas ficam empilhadas: um clique na pilha abre uma prévia no mesmo visualizador, sem entrar no assunto (e sem o botão de apagar):
   - passe de uma para outra com as setas ‹ ›, com as setas do teclado ou arrastando o dedo;
   - embaixo aparece o **texto que a IA leu na imagem**;
   - **Apagar print** remove a imagem, com confirmação;
-  - `Esc` ou **Fechar** volta para o assunto.
+  - `Esc` ou **Fechar** volta para a tela de onde você veio.
 - **Leitura pela IA:** a cada minuto, uma tarefa no servidor envia as prints novas para a IA, que transcreve todo o texto visível, mantendo o código exatamente como está. Esse texto entra na busca. Se a leitura falhar, o app tenta de novo até 3 vezes.
 
 ### 6. Baú: links, vídeos, livros, dicas e arquivos

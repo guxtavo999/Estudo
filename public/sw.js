@@ -2,7 +2,7 @@
 // Shell do app: cache com a lista ASSETS (tests/js/assets.test.js confere que ela está completa).
 // Navegação (index.html): rede primeiro, com cache de reserva offline. Demais arquivos do shell: cache-first.
 // Prints (api/prints/<id>/arquivo) e arquivos do Baú (api/bau/arquivos/<id>): cache-first, só respostas ok. Demais chamadas à API: sempre rede.
-const CACHE_VERSION = 'v26';
+const CACHE_VERSION = 'v29';
 const CACHE = `estudo-${CACHE_VERSION}`;
 const CACHE_PRINTS = 'estudo-prints-v1';
 const ASSETS = [
@@ -60,12 +60,12 @@ const PRINT_ARQUIVO = /\/api\/prints\/[^/]+\/arquivo$/;
 const BAU_ARQUIVO = /\/api\/bau\/arquivos\/[^/]+$/;
 const PRINT_ARQUIVO_OK = (caminho) => PRINT_ARQUIVO.test(caminho) || BAU_ARQUIVO.test(caminho);
 
+// Sem skipWaiting: a versão nova só assume com o app fechado, para a tela aberta não misturar CSS antigo com JS novo.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
       .then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
   );
 });
 
