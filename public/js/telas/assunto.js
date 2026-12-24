@@ -6,7 +6,7 @@ import { gerarUm } from '../logica/gerar-revisao.js';
 import { revelarCartas } from '../ui/revelacao.js';
 import { el, plural } from '../ui/dom.js';
 import { aviso } from '../ui/aviso.js';
-import { renderMarcacao } from '../logica/marcacao.js';
+import { renderMarcacao, marcar } from '../logica/marcacao.js';
 import { reduzirImagem, ImagemIlegivel } from '../logica/imagem.js';
 import { erroDoPdf, formatarTamanho } from '../logica/anexos.js';
 import { montarPilha } from '../ui/pilha.js';
@@ -118,11 +118,34 @@ export function novaOrdem(notas, de, para) {
 // Nota vazia (ou só espaços) some sem perguntar; com texto, pede confirmação.
 export const precisaConfirmar = (texto) => !!texto && texto.trim() !== '';
 
+// Botões de cor e grifo: aplicam os marcadores no trecho selecionado do campo.
+function barraDeMarcacao(campo) {
+  const botao = (tipo, rotulo) => el('button', {
+    type: 'button', classe: `marcar-${tipo}`, texto: rotulo,
+    // Sem isto o clique tira o foco do campo e a seleção se perde.
+    onmousedown: (e) => e.preventDefault(),
+    onclick: () => {
+      const r = marcar(campo.value, campo.selectionStart, campo.selectionEnd, tipo);
+      if (r.texto === campo.value) {
+        aviso('Selecione uma palavra primeiro.', 'erro');
+        return;
+      }
+      campo.value = r.texto;
+      campo.focus();
+      campo.setSelectionRange(r.inicio, r.fim);
+      campo.dispatchEvent(new Event('input')); // dispara o autosave
+    },
+  });
+  return el('div', { classe: 'nota-marcar', role: 'group', 'aria-label': 'Cor e grifo' },
+    [botao('vermelho', 'Vermelho'), botao('azul', 'Azul'), botao('grifo', 'Grifar')]);
+}
+
 // Uma nota: área de leitura (marcação renderizada) que vira campo de texto ao clicar.
 // Autosave 600 ms depois da última tecla; `pendentes` guarda o envio que ainda não saiu.
 function linhaNota(nota, i, total, { pendentes, reordenar, apagarNota, arrastar, focar = false }) {
-  const campo = el('textarea', { classe: 'nota-campo', rows: '3', hidden: true, 'aria-label': `Texto da nota ${i + 1}` });
+  const campo = el('textarea', { classe: 'nota-campo', rows: '3', 'aria-label': `Texto da nota ${i + 1}` });
   campo.value = nota.texto ?? '';
+  const editor = el('div', { classe: 'nota-editor', hidden: true }, [barraDeMarcacao(campo), campo]);
   const leitura = el('div', { classe: 'nota-texto', tabindex: '0', role: 'button', 'aria-label': `Editar nota ${i + 1}` });
   if (nota.texto) leitura.innerHTML = renderMarcacao(nota.texto); // único HTML a partir de texto do usuário
   else leitura.append(el('span', { classe: 'nota-vazia', texto: 'Escreva a nota. Use **negrito**, `código` ou - para lista.' }));
@@ -139,7 +162,7 @@ function linhaNota(nota, i, total, { pendentes, reordenar, apagarNota, arrastar,
   const flush = () => (timer ? gravarTexto() : Promise.resolve());
   const abrir = () => {
     leitura.hidden = true;
-    campo.hidden = false;
+    editor.hidden = false;
     campo.focus();
   };
   leitura.addEventListener('click', abrir);
@@ -154,7 +177,8 @@ function linhaNota(nota, i, total, { pendentes, reordenar, apagarNota, arrastar,
     pendentes.add(flush);
     timer = setTimeout(gravarTexto, AUTOSAVE_MS);
   });
-  campo.addEventListener('blur', () => gravarTexto());
+  // Sair do editor inteiro grava; passar do texto para os botões (Tab) não conta como sair.
+  editor.addEventListener('focusout', (e) => { if (!editor.contains(e.relatedTarget)) gravarTexto(); });
 
   const subir = el('button', { type: 'button', classe: 'nota-mover', 'aria-label': `Subir nota ${i + 1}`, texto: '↑', disabled: i === 0, onclick: () => reordenar(i, i - 1) });
   const descer = el('button', { type: 'button', classe: 'nota-mover', 'aria-label': `Descer nota ${i + 1}`, texto: '↓', disabled: i === total - 1, onclick: () => reordenar(i, i + 1) });
@@ -172,7 +196,7 @@ function linhaNota(nota, i, total, { pendentes, reordenar, apagarNota, arrastar,
   };
   const apagarBotao = el('button', { type: 'button', classe: 'nota-apagar', 'aria-label': `Apagar nota ${i + 1}`, texto: 'Apagar', onclick: apagarEstaNota });
 
-  const linha = el('div', { classe: 'nota', draggable: 'true', 'data-nota': nota.id }, [leitura, campo, el('div', { classe: 'nota-acoes' }, [apagarBotao, subir, descer])]);
+  const linha = el('div', { classe: 'nota', draggable: 'true', 'data-nota': nota.id }, [leitura, editor, el('div', { classe: 'nota-acoes' }, [apagarBotao, subir, descer])]);
   linha.addEventListener('dragstart', (e) => { arrastar.de = i; e.dataTransfer?.setData('text/plain', nota.id); });
   linha.addEventListener('dragover', (e) => e.preventDefault());
   linha.addEventListener('drop', (e) => { e.preventDefault(); if (arrastar.de != null) reordenar(arrastar.de, i); arrastar.de = null; });
@@ -317,7 +341,7 @@ export async function montar(alvo, params = {}) {
   }
 
   // Enquanto uma nota está sendo digitada, a tela não é refeita (o campo perderia o foco).
-  const digitando = () => document.activeElement?.tagName === 'TEXTAREA' && alvo.contains(document.activeElement);
+  const digitando = () => !!document.activeElement?.closest('.nota-editor') && alvo.contains(document.activeElement);
 
   async function reordenar(notas, de, para) {
     if (para < 0 || para >= notas.length) return;

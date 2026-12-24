@@ -265,14 +265,19 @@
   font-size: 14px;
   line-height: 1.55;
   margin-top: 10px;
-  background-image: repeating-linear-gradient(to bottom, transparent 0 25px, #d6d9f5 25px 26px);
+  /* Pautas a cada 26px, começando no topo do texto (padding de 14px). */
+  background-image: linear-gradient(to bottom, transparent 25px, #d6d9f5 25px);
+  background-size: 100% 26px;
+  background-position: 0 14px;
   position: relative;
 }
 
 .nota-texto {
   cursor: text;
   min-height: 26px;
-  white-space: normal;
+  white-space: pre-wrap; /* mantém recuos e espaços como foram digitados */
+  tab-size: 2;
+  line-height: 26px;
   overflow-wrap: anywhere;
   border-radius: 4px;
 }
@@ -290,6 +295,49 @@
 
 .nota-texto ul {
   padding-left: 20px;
+}
+
+.cor-vermelho {
+  color: #b3203f;
+}
+
+.cor-azul {
+  color: #1d4ed8;
+}
+
+.nota-texto mark {
+  background: #ffe66d;
+  color: inherit;
+}
+
+.nota-marcar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.nota-marcar button {
+  min-height: var(--toque);
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #c7cbf0;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.marcar-vermelho {
+  color: #b3203f;
+}
+
+.marcar-azul {
+  color: #1d4ed8;
+}
+
+.nota-marcar .marcar-grifo {
+  color: var(--tinta);
+  background: #ffe66d;
 }
 
 .nota-vazia {
@@ -579,6 +627,7 @@
 .chip-sugestao:focus-visible,
 .nota-mover:focus-visible,
 .nota-apagar:focus-visible,
+.nota-marcar button:focus-visible,
 .mat-cor input:focus-visible,
 .arquivo:focus-within,
 .mais-notas:focus-visible,

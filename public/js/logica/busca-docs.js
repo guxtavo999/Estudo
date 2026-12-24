@@ -1,5 +1,6 @@
 // Monta os documentos pesquisáveis a partir das linhas do banco local.
 // Regras: linha com apagado_em fica de fora; nota e print de assunto apagado (ou de matéria apagada) também.
+import { semMarcas } from './marcacao.js';
 import { tituloExibido, dominioDo } from './bau-logica.js';
 
 const vivo = (linha) => linha.apagado_em == null;
@@ -39,7 +40,7 @@ export function montarDocumentos({ materias = [], assuntos = [], notas = [], pri
       id: n.id,
       tipo: 'nota',
       titulo: pai.titulo ?? '',
-      texto: n.texto ?? '',
+      texto: semMarcas(n.texto),
       extra: { alvo: `#assunto/${encodeURIComponent(pai.id)}` },
     });
   }
